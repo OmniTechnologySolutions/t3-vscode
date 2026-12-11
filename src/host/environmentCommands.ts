@@ -63,15 +63,12 @@ export function registerEnvironmentCommands(input: {
   const removeEnvironment = async (environmentId: string) => {
     const record = (await catalog.list()).find((entry) => entry.environmentId === environmentId);
     if (!record) return;
-    // An added-automatically machine's session is ended on that machine too, when it can be reached.
-    const auto = record.autoAddedVia !== undefined;
     const confirmed = await vscode.window.showWarningMessage(`Remove ${record.label}?`, {
-      modal: true, detail: auto
-        ? "Its sessions disappear from every VS Code profile on this machine, and this computer's session on that machine is ended when it can be reached."
-        : "Its sessions disappear from every VS Code profile on this machine. Revoke the client in T3 Code on that machine to invalidate the pairing there.",
+      modal: true, detail: "Its sessions disappear from every VS Code profile on this machine, and this computer's session on that machine is ended when it can be reached.",
     }, "Remove");
     if (confirmed !== "Remove") return;
-    const signedOut = auto ? await signOutRemoteSession(record) : true;
+    // End this computer's session on the machine first, so the pairing is not left live there.
+    const signedOut = await signOutRemoteSession(record);
     await catalog.remove(record.environmentId);
     if (!signedOut) void vscode.window.showWarningMessage(`${record.label} was removed here, but its session could not be ended on that machine. Sign this computer out there in T3 Code.`);
   };
