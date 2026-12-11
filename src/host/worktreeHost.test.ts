@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,7 +16,7 @@ import { scheduledTaskFixture } from './testing/scheduledTaskFixture';
 
 const exec = promisify(execFile);
 async function fixture(t: { after(action: () => Promise<void>): void }) {
-  const home = await mkdtemp(join(tmpdir(), 't3-worktree-host-'));
+  const home = await mkdtemp(join(await realpath(tmpdir()), 't3-worktree-host-'));
   const root = join(home, 'main'), other = join(home, 'external');
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))), HOME: home, XDG_CONFIG_HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
   const git = async (cwd: string, ...args: string[]) => (await exec('git', args, { cwd, env })).stdout.trim();
