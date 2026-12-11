@@ -1,6 +1,6 @@
 import type { EnvironmentId, PeerLinkName } from "@t3tools/contracts";
 import { coalescedRun } from "./coalescedRun.js";
-import { bootstrapDpopSession } from "./environmentAuth.js";
+import { bootstrapDpopSession, signOutRemoteSession } from "./environmentAuth.js";
 import { EnvironmentCatalog, pairRemoteEnvironment, type RemoteEnvironmentRecord } from "./environmentCatalog.js";
 import type { MultiEnvironmentClient } from "./multiEnvironmentClient.js";
 
@@ -14,6 +14,8 @@ export interface LinkedMachinesInput {
   readonly enabled: () => boolean;
   readonly pair?: typeof pairRemoteEnvironment;
   readonly now?: () => number;
+  /** Ends this computer's session on a machine. Defaults to the real sign-out; false means the machine could not be told. */
+  readonly signOut?: (record: RemoteEnvironmentRecord) => Promise<boolean>;
 }
 
 /** The connection facts the reconciler depends on. A change in them is when it should look again. */
@@ -29,6 +31,7 @@ export function linkedMachinesSignature(client: Pick<MultiEnvironmentClient, "co
  */
 export function createLinkedMachines(input: LinkedMachinesInput) {
   const pair = input.pair ?? pairRemoteEnvironment, now = input.now ?? Date.now;
+  const signOut = input.signOut ?? ((record: RemoteEnvironmentRecord) => signOutRemoteSession(record));
   const retryAt = new Map<string, number>();
   let disposed = false;
   let interval: ReturnType<typeof setInterval> | undefined;
@@ -59,7 +62,8 @@ export function createLinkedMachines(input: LinkedMachinesInput) {
         } catch {
           continue;
         }
-        await input.catalog.upsertAutoAdded(record, via);
+        // Not kept (another window added it, or the user removed it): end the session just made, so it is not left live.
+        if (!await input.catalog.upsertAutoAdded(record, via)) await signOut(record);
         return;
       }
       retryAt.set(link.environmentId, now() + RETRY_AFTER_MS);
@@ -75,9 +79,11 @@ export function createLinkedMachines(input: LinkedMachinesInput) {
     if (viaEnvironment() !== via) return;
     const linked = new Set<string>(links.map((link) => link.environmentId));
     const records = await input.catalog.list();
-    // A machine whose link is gone is removed here, and comes back if its link does.
+    // A machine whose link is gone is removed here, and comes back if its link does. Its session is ended first where the machine can be reached.
     for (const record of records) {
-      if (record.autoAddedVia === via && !linked.has(record.environmentId)) await input.catalog.removeAutoAdded(record.environmentId, via);
+      if (record.autoAddedVia !== via || linked.has(record.environmentId)) continue;
+      await signOut(record);
+      await input.catalog.removeAutoAdded(record.environmentId, via);
     }
     const known = new Set(records.map((record) => record.environmentId));
     for (const link of links) {

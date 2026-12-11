@@ -1,6 +1,6 @@
 import { peerLinksDenial, peerReachableUrls } from "../shared/peerLinks.js";
 import { mintPeerPairingCode } from "./peerPairingCode.js";
-import { bootstrapDpopSession, recordAuth, recordKey } from "./environmentAuth.js";
+import { bootstrapDpopSession, recordAuth, recordKey, signOutRemoteSession } from "./environmentAuth.js";
 import { AuthMcpClientAccess } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 /** Commands that pair, enable, disable and remove remote T3 environments. */
@@ -63,10 +63,17 @@ export function registerEnvironmentCommands(input: {
   const removeEnvironment = async (environmentId: string) => {
     const record = (await catalog.list()).find((entry) => entry.environmentId === environmentId);
     if (!record) return;
+    // An added-automatically machine's session is ended on that machine too, when it can be reached.
+    const auto = record.autoAddedVia !== undefined;
     const confirmed = await vscode.window.showWarningMessage(`Remove ${record.label}?`, {
-      modal: true, detail: "Its sessions disappear from every VS Code profile on this machine. Revoke the client in T3 Code on that machine to invalidate the pairing there.",
+      modal: true, detail: auto
+        ? "Its sessions disappear from every VS Code profile on this machine, and this computer's session on that machine is ended when it can be reached."
+        : "Its sessions disappear from every VS Code profile on this machine. Revoke the client in T3 Code on that machine to invalidate the pairing there.",
     }, "Remove");
-    if (confirmed === "Remove") await catalog.remove(record.environmentId);
+    if (confirmed !== "Remove") return;
+    const signedOut = auto ? await signOutRemoteSession(record) : true;
+    await catalog.remove(record.environmentId);
+    if (!signedOut) void vscode.window.showWarningMessage(`${record.label} was removed here, but its session could not be ended on that machine. Sign this computer out there in T3 Code.`);
   };
   const manageEnvironments = async () => {
     const records = await catalog.list();

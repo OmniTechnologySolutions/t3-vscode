@@ -47,3 +47,38 @@ export function recordAuth(record: RemoteEnvironmentRecord, key: DeviceKey | nul
   if (!key) throw new Error("This computer's sign-in key for paired machines is unavailable.");
   return dpopAuth(key, current ?? (async () => ({ token: record.accessToken, expiresAt: record.expiresAt })));
 }
+
+export interface SignOutDeps {
+  readonly fetch?: typeof fetch;
+  /** Confirms the address still answers as the paired machine, before anything is sent to it. */
+  readonly reachable?: (httpBaseUrl: string, environmentId: string) => Promise<boolean>;
+}
+
+/**
+ * Ends this computer's own session on a paired machine (`POST /api/auth/session/revoke`). Best effort:
+ * false when the machine is not the paired one, cannot be reached, refuses, or predates the endpoint.
+ * Never throws; the caller decides whether to keep the entry.
+ */
+export async function signOutRemoteSession(record: RemoteEnvironmentRecord, deps: SignOutDeps = {}): Promise<boolean> {
+  try {
+    if (!await (deps.reachable ?? reachesLinkedEnvironment)(record.httpBaseUrl, record.environmentId)) return false;
+    const key = await recordKey(record);
+    const requestInit: RequestInit = { redirect: "error" };
+    let current = record;
+    if (key && record.expiresAt !== null && record.expiresAt <= Date.now()) {
+      current = { ...record, ...await renewDpopToken(record, key, Date.now, requestInit) };
+    }
+    const url = new URL("/api/auth/session/revoke", current.httpBaseUrl).toString();
+    const auth = await authHeaders(recordAuth(current, key), "POST", url);
+    const response = await (deps.fetch ?? fetch)(url, {
+      method: "POST",
+      headers: { accept: "application/json", authorization: auth.authorization, ...(auth.dpop ? { dpop: auth.dpop } : {}) },
+      redirect: "error",
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok) return false;
+    return (await response.json() as { revoked?: unknown }).revoked === true;
+  } catch {
+    return false;
+  }
+}

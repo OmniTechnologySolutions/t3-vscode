@@ -70,12 +70,14 @@ function setup(clientOptions: Parameters<typeof fakeClient>[0] = {}, pairOptions
   const { client, state } = fakeClient(clientOptions);
   const { pair, calls } = fakePair(pairOptions);
   let now = 0;
+  const signOuts: string[] = [];
   const machines = createLinkedMachines({
     catalog, client: client as unknown as LinkedMachinesInput["client"], pair,
     enabled: () => extra.enabled ?? true,
     now: extra.now ?? (() => now),
+    signOut: async (entry) => { signOuts.push(entry.environmentId); return true; },
   });
-  return { catalog, state, calls, machines, secrets, setNow: (value: number) => { now = value; } };
+  return { catalog, state, calls, machines, secrets, signOuts, setNow: (value: number) => { now = value; } };
 }
 
 test("adds a linked machine as auto-added, pairing with the credential its link mints", async () => {
@@ -139,6 +141,37 @@ test("a machine that revoked this computer is not paired again while its link is
   await machines.refresh();
   assert.deepEqual(state.pairCalls, ["a"], "the revoke is honored: no new pairing is minted");
   assert.deepEqual(await catalog.list(), []);
+  machines.dispose();
+});
+
+test("ends the session of a machine whose link is gone, before it is removed here", async () => {
+  const { catalog, machines, state, signOuts } = setup({ links: ["a"] });
+  await machines.refresh();
+  state.links = [];
+  await machines.refresh();
+  assert.deepEqual(signOuts, ["a"]);
+  assert.deepEqual(await catalog.list(), []);
+  machines.dispose();
+});
+
+test("ends the session it just made when the machine is already held, so it is not left live", async () => {
+  const secrets = fakeSecrets();
+  const catalog = new EnvironmentCatalog(secrets.backend);
+  const { client } = fakeClient({ links: ["a"] });
+  const signOuts: string[] = [];
+  const machines = createLinkedMachines({
+    catalog, client: client as unknown as LinkedMachinesInput["client"],
+    // Another window pairs the same machine while this one is still pairing.
+    pair: async (_link, opts) => {
+      await catalog.upsert(record("a"));
+      return record(opts!.expectedEnvironmentId!);
+    },
+    enabled: () => true,
+    signOut: async (entry) => { signOuts.push(entry.environmentId); return true; },
+  });
+  await machines.refresh();
+  assert.deepEqual(signOuts, ["a"]);
+  assert.equal((await catalog.list())[0]?.autoAddedVia, undefined, "the other window's pairing is kept as it was");
   machines.dispose();
 });
 
