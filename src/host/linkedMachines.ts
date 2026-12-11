@@ -24,8 +24,8 @@ export function linkedMachinesSignature(client: Pick<MultiEnvironmentClient, "co
 
 /**
  * Keeps the machines this environment's peer links reach present in VS Code, using the links it
- * already has. The local server decides which links may hand out a client pairing (full access
- * only), so a link it refuses is simply left alone.
+ * already has. Every link is asked; the local server decides which ones it pairs for, and a link it
+ * refuses is simply left alone.
  */
 export function createLinkedMachines(input: LinkedMachinesInput) {
   const pair = input.pair ?? pairRemoteEnvironment, now = input.now ?? Date.now;

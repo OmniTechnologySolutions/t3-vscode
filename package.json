@@ -448,7 +448,7 @@
             "type": "boolean",
             "default": true,
             "scope": "application",
-            "description": "Add machines that this T3 server's linked environments reach, when the server can hand out a pairing for them (full-access links only). A machine removed from VS Code stays removed until you pair it again.",
+            "description": "Add machines that this T3 server's linked environments reach, using the pairing the server gives for each link; links the server refuses are skipped. A machine removed from VS Code, or one that revoked this computer, stays out until you pair it again.",
             "order": 2
           }
         }

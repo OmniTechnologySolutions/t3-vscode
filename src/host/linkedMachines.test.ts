@@ -116,6 +116,32 @@ test("never re-adds a machine the user removed, even while its link is still the
   machines.dispose();
 });
 
+test("asks every link whatever its access level; a link the server refuses is left out and the rest are added", async () => {
+  const { catalog, machines, state } = setup({
+    links: ["full", "limited"],
+    pairing: (id: string) => id === "limited"
+      ? { type: "unsupported", environmentId: id, label: "Env limited", urls: [`https://${id}.example.ts.net`], reason: "link_access" }
+      : { type: "credential", environmentId: id, label: "Env full", urls: [`https://${id}.example.ts.net`], credential: `cred-${id}`, expiresAt: new Date(4_000_000_000_000) },
+  });
+  await machines.refresh();
+  assert.deepEqual(state.pairCalls.sort(), ["full", "limited"]);
+  assert.deepEqual((await catalog.list()).map((entry) => entry.environmentId), ["full"]);
+  machines.dispose();
+});
+
+test("a machine that revoked this computer is not paired again while its link is still there", async () => {
+  const { catalog, machines, state } = setup({ links: ["a"] });
+  await machines.refresh();
+  assert.deepEqual(state.pairCalls, ["a"]);
+  const [added] = await catalog.list();
+  // The remote revoked this computer's session: the client removes the pairing that held that token.
+  assert.equal(await catalog.removeIfToken("a", added!.accessToken), true);
+  await machines.refresh();
+  assert.deepEqual(state.pairCalls, ["a"], "the revoke is honored: no new pairing is minted");
+  assert.deepEqual(await catalog.list(), []);
+  machines.dispose();
+});
+
 test("an unsupported link is asked again only after the retry backoff", async () => {
   const { machines, state, setNow } = setup({
     links: ["a"],
