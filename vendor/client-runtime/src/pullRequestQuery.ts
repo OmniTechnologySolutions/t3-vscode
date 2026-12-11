@@ -57,10 +57,10 @@ function authorKey(login: string): string {
 }
 
 function boundedNames(names: ReadonlyArray<string>): string[] {
-  return uniqueBy(
-    names.map((name) => boundedText(name, MAX_QUALIFIER_LENGTH)).filter((name) => name.length > 0),
-    labelKey,
-  ).slice(0, MAX_QUALIFIER_VALUES);
+  return names
+    .slice(0, MAX_QUALIFIER_VALUES)
+    .map((name) => boundedText(name, MAX_QUALIFIER_LENGTH))
+    .filter((name) => name.length > 0);
 }
 
 export function parsePullRequestQuery(raw: string): {
@@ -89,7 +89,7 @@ export function parsePullRequestQuery(raw: string): {
         continue;
       }
       case "author": {
-        if (negated) continue;
+        if (negated) break;
         const login = boundedText(value, MAX_QUALIFIER_LENGTH);
         if (author === undefined) author = login;
         else if (author === null || authorKey(author) !== authorKey(login)) author = null;
@@ -101,18 +101,19 @@ export function parsePullRequestQuery(raw: string): {
         continue;
       case "review": {
         const key = value.toLowerCase();
-        if (!Object.hasOwn(REVIEW_VALUES, key)) break;
-        // The list has no "not" for a scalar filter, so a negated one is dropped, not searched.
-        if (!negated) review = REVIEW_VALUES[key];
+        const decision =
+          !negated && Object.hasOwn(REVIEW_VALUES, key) ? REVIEW_VALUES[key] : undefined;
+        if (decision === undefined) break;
+        review = decision;
         continue;
       }
       case "status":
       case "checks": {
         const key = value.toLowerCase();
-        // GitHub's `status:pending` has no list filter; dropped like other GitHub-only qualifiers.
-        if (qualifierKey === "status" && key === "pending") continue;
-        if (!Object.hasOwn(CHECKS_VALUES, key)) break;
-        if (!negated) checks = CHECKS_VALUES[key];
+        const state =
+          !negated && Object.hasOwn(CHECKS_VALUES, key) ? CHECKS_VALUES[key] : undefined;
+        if (state === undefined) break;
+        checks = state;
         continue;
       }
       // GitHub's own scope qualifier; only is:draft maps to a filter.
@@ -145,12 +146,10 @@ export function parsePullRequestQuery(raw: string): {
   return {
     text: boundedText(text.join(" "), MAX_TEXT_LENGTH),
     filters: {
-      ...(labels.length === 0
-        ? {}
-        : { labels: uniqueBy(labels, labelGroupKey).slice(0, MAX_QUALIFIER_VALUES) }),
+      ...(labels.length === 0 ? {} : { labels: labels.slice(0, MAX_QUALIFIER_VALUES) }),
       ...(excludedLabels.length === 0
         ? {}
-        : { excludedLabels: uniqueBy(excludedLabels, labelKey).slice(0, MAX_QUALIFIER_VALUES) }),
+        : { excludedLabels: excludedLabels.slice(0, MAX_QUALIFIER_VALUES) }),
       ...(typeof author === "string" ? { author } : {}),
       ...(draft === undefined ? {} : { draft }),
       ...(review === undefined ? {} : { review }),
@@ -166,8 +165,6 @@ function uniqueBy<T>(values: ReadonlyArray<T>, key: (value: T) => string): T[] {
 }
 
 const labelKey = (name: string) => name.trim().toLowerCase();
-const labelGroupKey = (group: ReadonlyArray<string>) =>
-  JSON.stringify([...new Set(group.map(labelKey))].sort());
 
 /**
  * Typed qualifiers outrank the menu's values, but label groups from both apply together. Not
@@ -177,7 +174,9 @@ export function combinePullRequestFilters(
   menuFilters: PullRequestListFilters,
   typed: PullRequestListFilters,
 ): PullRequestListFilters {
-  const labels = uniqueBy([...(menuFilters.labels ?? []), ...(typed.labels ?? [])], labelGroupKey);
+  const labels = uniqueBy([...(menuFilters.labels ?? []), ...(typed.labels ?? [])], (group) =>
+    JSON.stringify([...new Set(group.map(labelKey))].sort()),
+  );
   const excludedLabels = uniqueBy(
     [...(menuFilters.excludedLabels ?? []), ...(typed.excludedLabels ?? [])],
     labelKey,
@@ -205,17 +204,13 @@ export function boundPullRequestFilters(filters: PullRequestListFilters): PullRe
 const MENU_QUALIFIERS = ["author", "draft", "review", "checks"] as const;
 type MenuQualifier = (typeof MENU_QUALIFIERS)[number];
 
-function menuAuthor(author: string | undefined): string | undefined {
-  return author !== undefined && authorKey(author) === "me" ? "me" : author;
-}
-
 export function pullRequestMenuFilters(
   typed: PullRequestListFilters,
   menuFilters: PullRequestListFilters,
 ): PullRequestListFilters {
   return {
     ...menuFilters,
-    author: menuAuthor(typed.author ?? menuFilters.author),
+    author: typed.author ?? menuFilters.author,
     draft: typed.draft ?? menuFilters.draft,
     review: typed.review ?? menuFilters.review,
     checks: typed.checks ?? menuFilters.checks,
@@ -232,9 +227,7 @@ export function applyPullRequestFilterChange(
   next: PullRequestListFilters,
 ) {
   const typed = parsePullRequestQuery(query).filters;
-  const shown = pullRequestMenuFilters(typed, menuFilters);
-  const changed = (key: MenuQualifier) =>
-    (key === "author" ? menuAuthor(next.author) : next[key]) !== shown[key];
+  const changed = (key: MenuQualifier) => next[key] !== (typed[key] ?? menuFilters[key]);
   const replaced = MENU_QUALIFIERS.filter((key) => typed[key] !== undefined && changed(key));
   const removes = (token: string) => {
     const filters = parsePullRequestQuery(token).filters;

@@ -94,9 +94,6 @@ import { attachmentMessageContext, attachmentUploadInput, type AttachmentReferen
 import { SessionSearchJob, supportsThreadFindStream, type SearchRow } from "./sessionSearch.js";
 import type { SessionSearchOptions } from "../shared/sessionSearch.js";
 import { resolveSearchPreferences, type SearchPreferences, type SessionSearchPreview } from "../shared/sessionSearchPresentation.js";
-import { forkFeatureEnabled } from "../shared/forkFeatures.js";
-import { filterModelPreferencesPatch, mergeModelOrder } from "@t3tools/client-runtime/state/shared-settings";
-import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import { ProviderInstanceId, type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts";
 import { defaultProviderModelPreference, getProviderModelPreference, orderedProviderModels, type ModelPickerPreferences } from "../shared/modelPreferences.js";
 
@@ -135,7 +132,6 @@ export interface HostStateOptions {
   readonly saveUsagePanelAccounts?: (value: AccountsDisplay) => PromiseLike<void>;
   readonly favoriteModels?: () => ReadonlyArray<FavoriteModel>;
   readonly saveFavoriteModels?: (favorites: ReadonlyArray<FavoriteModel>) => PromiseLike<void>;
-  readonly forkFeaturesEnabled?: () => boolean;
   readonly modelPreferences?: () => ModelPickerPreferences;
   readonly saveModelPreferences?: (preferences: ModelPickerPreferences) => PromiseLike<void>;
   readonly searchPreferences?: Partial<SearchPreferences>;
@@ -2158,70 +2154,20 @@ export class HostState {
       await this.applyModelSelection(id, { ...selection, options }, viewId);
     });
   }
-  private sharedModelPreferencesEnabled(config: HostTransport["config"]): boolean {
-    return forkFeatureEnabled("sharedModelPreferences", this.options.forkFeaturesEnabled?.() === true, config?.environment?.serverVersion);
-  }
   private modelPreferenceContext(viewId: string) {
-    const view = this.requireView(viewId), thread = this.findThread(view.activeThreadId);
-    const environmentId = thread ? this.remoteThread(thread.id)?.environmentId : this.draftMachine(view);
-    const config = thread ? this.configForThread(thread.id) : this.draftConfig(view);
-    const shared = this.sharedModelPreferencesEnabled(config);
-    return { environmentId, config, shared, preferences: this.modelPreferences(config) };
+    this.requireView(viewId);
+    return { preferences: this.modelPreferences() };
   }
-  private readonly sharedPreferences = new WeakMap<ServerSettings, ModelPickerPreferences>();
-  private modelPreferences(config: HostTransport["config"]): ModelPickerPreferences {
-    const settings = config?.settings;
-    if (settings && this.sharedModelPreferencesEnabled(config)) {
-      const cached = this.sharedPreferences.get(settings);
-      if (cached) return cached;
-      const preferences = resolveModelPreferences(settings);
-      const result = { favoriteModels: preferences.favorites.map(({ provider, model }) => ({ instanceId: provider, model })), providerModelPreferences: preferences.providerModelPreferences };
-      this.sharedPreferences.set(settings, result);
-      return result;
-    }
+  private modelPreferences(): ModelPickerPreferences {
     return this.options.modelPreferences?.() ?? { favoriteModels: this.options.favoriteModels?.() ?? [], providerModelPreferences: {} };
-  }
-  private async saveSharedModelPreferences(context: ReturnType<HostState["modelPreferenceContext"]>, patch: ServerSettingsPatch) {
-    const { environmentId: sourceId, config: source } = context;
-    if (!source?.settings) throw new Error("T3 has not sent its settings yet.");
-    const drivers = new Map(source.providers.map(provider => [provider.instanceId, provider.driver]));
-    const targets = [
-      { id: sourceId, label: source.environment?.label ?? "This machine", patch },
-    ];
-    const otherEnvironments = [
-      ...(sourceId && this.client.connected ? [{ id: undefined, label: this.client.config?.environment?.label ?? "This machine", config: this.client.config }] : []),
-      ...(this.client.remoteStatuses?.() ?? []).filter(entry => entry.enabled && entry.state === "connected" && entry.environmentId !== sourceId)
-        .map(entry => ({ id: entry.environmentId, label: entry.label, config: this.client.configForEnvironment?.(entry.environmentId) ?? null })),
-    ];
-    for (const target of otherEnvironments) {
-      if (!target.config?.settings || !this.sharedModelPreferencesEnabled(target.config)) continue;
-      let targetPatch = filterModelPreferencesPatch(patch, instanceId => target.config!.providers.some(provider => provider.instanceId === instanceId && provider.driver === drivers.get(instanceId)));
-      if (!Object.keys(targetPatch).length) continue;
-      const order = targetPatch.setProviderModelOrder;
-      const current = order && getProviderModelPreference(target.config.settings.providerModelPreferences ?? {}, order.provider)?.modelOrder;
-      if (order && current) targetPatch = { ...targetPatch, setProviderModelOrder: { ...order, modelOrder: mergeModelOrder(current, order.modelOrder) } };
-      targets.push({ id: target.id, label: target.label, patch: targetPatch });
-    }
-    const outcomes = await Promise.allSettled(targets.map(async target => {
-      const transport = target.id ? this.client.environmentCalls?.(target.id) : this.client;
-      if (!transport?.updateSettings) throw new Error("Settings are unavailable for this environment.");
-      await transport.updateSettings(target.patch);
-    }));
-    this.emit();
-    const failures = outcomes.flatMap((outcome, index) => outcome.status === "rejected" ? [`${targets[index]!.label}: ${describeError(outcome.reason)}`] : []);
-    if (failures.length) throw new Error(`Could not save model preferences on ${failures.join("; ")}`);
   }
   toggleFavoriteModel(instanceId: string, model: string, viewId = SIDEBAR_VIEW_ID): Promise<void> {
     return this.enqueue(async () => {
       const context = this.modelPreferenceContext(viewId);
       const { preferences } = context, favorites = preferences.favoriteModels;
       const exists = favorites.some((favorite) => favorite.instanceId === instanceId && favorite.model === model);
-      const config = context.shared ? context.config : this.client.config;
+      const config = this.client.config;
       if (!exists && !config?.providers.some((provider) => provider.instanceId === instanceId && provider.models.some((entry) => entry.slug === model))) throw new Error("Model not found.");
-      if (context.shared) {
-        await this.saveSharedModelPreferences(context, { setModelFavorites: [{ provider: ProviderInstanceId.make(instanceId), model, favorite: !exists }] });
-        return;
-      }
       const next = exists ? favorites.filter((favorite) => favorite.instanceId !== instanceId || favorite.model !== model) : [...favorites, { instanceId, model }];
       if (this.options.saveModelPreferences) await this.options.saveModelPreferences({ ...preferences, favoriteModels: next });
       else if (this.options.saveFavoriteModels) await this.options.saveFavoriteModels(next);
@@ -2238,12 +2184,8 @@ export class HostState {
     return this.enqueue(async () => {
       if (typeof visible !== "boolean") throw new Error("Invalid model visibility.");
       const context = this.modelPreferenceContext(viewId);
-      const provider = (context.shared ? context.config : this.client.config)?.providers.find((provider) => provider.instanceId === instanceId);
+      const provider = this.client.config?.providers.find((provider) => provider.instanceId === instanceId);
       if (!provider?.models.some((entry) => entry.slug === model)) throw new Error("Model not found.");
-      if (context.shared) {
-        await this.saveSharedModelPreferences(context, { setModelsHidden: [{ provider: provider.instanceId, model, hidden: !visible }] });
-        return;
-      }
       const current = context.preferences;
       const previous = getProviderModelPreference(current.providerModelPreferences, instanceId) ?? defaultProviderModelPreference(provider);
       const hiddenModels = previous.hiddenModels.filter((slug) => slug !== model);
@@ -2253,18 +2195,14 @@ export class HostState {
     });
   }
   private async saveModelOrder(context: ReturnType<HostState["modelPreferenceContext"]>, provider: ProviderInstanceId, previous: ReturnType<typeof defaultProviderModelPreference>, order: string[]) {
-    if (context.shared) {
-      await this.saveSharedModelPreferences(context, { setProviderModelOrder: { provider, modelOrder: order } });
-    } else {
-      await this.saveModelPreferences({ ...context.preferences, providerModelPreferences: { ...context.preferences.providerModelPreferences,
-        [provider]: { ...previous, modelOrder: order } } });
-    }
+    await this.saveModelPreferences({ ...context.preferences, providerModelPreferences: { ...context.preferences.providerModelPreferences,
+      [provider]: { ...previous, modelOrder: order } } });
   }
   moveModel(instanceId: string, model: string, direction: unknown, viewId = SIDEBAR_VIEW_ID): Promise<void> {
     return this.enqueue(async () => {
       if (direction !== "up" && direction !== "down") throw new Error("Invalid model direction.");
       const context = this.modelPreferenceContext(viewId);
-      const provider = (context.shared ? context.config : this.client.config)?.providers.find((provider) => provider.instanceId === instanceId);
+      const provider = this.client.config?.providers.find((provider) => provider.instanceId === instanceId);
       if (!provider?.models.some((entry) => entry.slug === model)) throw new Error("Model not found.");
       const previous = getProviderModelPreference(context.preferences.providerModelPreferences, instanceId) ?? defaultProviderModelPreference(provider);
       const order = orderedProviderModels(provider, previous).map((entry) => entry.slug);
@@ -2277,7 +2215,7 @@ export class HostState {
   reorderModel(instanceId: string, model: string, before: unknown, expectedOrder: unknown, viewId = SIDEBAR_VIEW_ID): Promise<void> {
     return this.enqueue(async () => {
       const context = this.modelPreferenceContext(viewId);
-      const provider = (context.shared ? context.config : this.client.config)?.providers.find((entry) => entry.instanceId === instanceId);
+      const provider = this.client.config?.providers.find((entry) => entry.instanceId === instanceId);
       if (!provider?.models.some((entry) => entry.slug === model)) throw new Error("Model not found.");
       const previous = getProviderModelPreference(context.preferences.providerModelPreferences, instanceId) ?? defaultProviderModelPreference(provider);
       const order = orderedProviderModels(provider, previous).map((entry) => entry.slug);
@@ -3306,7 +3244,7 @@ export class HostState {
     const activeThreadId = this.findThread(view.activeThreadId)?.id;
     const state = activeThreadId ? this.threads.get(activeThreadId) : undefined;
     const projection = state?.projection;
-    const modelPreferences = this.modelPreferences(activeThreadId ? this.configForThread(activeThreadId) : this.draftConfig(view));
+    const modelPreferences = this.modelPreferences();
     const descriptor = this.server?.descriptor;
     const threads = this.visibleThreads();
     const delegatedChildren = new Map<string, OrchestrationV2ThreadShell[]>();

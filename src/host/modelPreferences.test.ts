@@ -87,108 +87,17 @@ test("A failed drag save retains the confirmed order", async (t) => {
   assert.deepEqual(host.snapshot().providerModelPreferences, {});
 });
 
-test("Fork preferences display saved local preferences until the server sends settings", async t => {
+test("Server settings never replace the saved VS Code model preferences", async t => {
   const { client, options } = fixture();
   await options.saveModelPreferences({ ...options.modelPreferences(), providerModelPreferences: { kimi: { hiddenModels: ["terra"], modelOrder: ["luna", "terra"] } } });
   const local = options.modelPreferences();
   const environment = { environmentId: "audit", label: "Audit", serverVersion: "0.1.14-rev.1", capabilities: {} } as ServerConfig["environment"];
   client.config = { ...client.config, environment };
-  const { host } = await harness({ ...options, forkFeaturesEnabled: () => true }, client); t.after(() => host.dispose());
+  const { host } = await harness(options, client); t.after(() => host.dispose());
   assert.deepEqual(host.snapshot().favoriteModels, local.favoriteModels);
   assert.deepEqual(host.snapshot().providerModelPreferences, local.providerModelPreferences);
   client.config = { ...client.config, settings: { ...DEFAULT_SERVER_SETTINGS, favorites: [], providerModelPreferences: {} } };
-  assert.deepEqual(host.snapshot().favoriteModels, []);
-  assert.deepEqual(host.snapshot().providerModelPreferences, {});
-  assert.deepEqual(options.modelPreferences(), local);
-});
-
-test("Fork preference opt-in reads and writes server settings without changing saved VS Code preferences", async (t) => {
-  const { client, options } = fixture();
-  const local = options.modelPreferences();
-  let enabled = false;
-  const environment = { environmentId: "audit", label: "Audit", serverVersion: "0.1.14-rev.1", capabilities: {} } as ServerConfig["environment"];
-  client.config = { ...client.config, environment, settings: { ...DEFAULT_SERVER_SETTINGS, favorites: [{ provider: provider.instanceId, model: "luna" }], providerModelPreferences: { [provider.instanceId]: { hiddenModels: ["terra"], modelOrder: ["luna", "terra"] } } } };
-  const writes: ServerSettingsPatch[] = [];
-  Object.assign(client, { updateSettings: async (patch: ServerSettingsPatch) => {
-    writes.push(patch);
-    const settings = applyServerSettingsPatch(client.config.settings!, patch);
-    client.config = { ...client.config, settings };
-    return settings;
-  } });
-  const { host } = await harness({ ...options, forkFeaturesEnabled: () => enabled }, client); t.after(() => host.dispose());
-  assert.deepEqual(host.snapshot().favoriteModels, local.favoriteModels);
-  enabled = true;
-  assert.deepEqual(host.snapshot().favoriteModels, [{ instanceId: "kimi", model: "luna" }]);
-  host.registerView("preference-tab");
-  const favoriteModels = host.snapshot().favoriteModels;
-  assert.strictEqual(host.snapshot().favoriteModels, favoriteModels);
-  assert.strictEqual(host.snapshot("preference-tab").favoriteModels, favoriteModels, "Views share the mapped array until settings change");
-  assert.deepEqual(host.snapshot().providerModelPreferences?.kimi, { hiddenModels: ["terra"], modelOrder: ["luna", "terra"] });
-  await host.toggleFavoriteModel("kimi", "luna");
-  await host.setModelVisibility("kimi", "terra", true);
-  await host.moveModel("kimi", "terra", "up");
-  assert.deepEqual(writes, [
-    { setModelFavorites: [{ provider: "kimi", model: "luna", favorite: false }] },
-    { setModelsHidden: [{ provider: "kimi", model: "terra", hidden: false }] },
-    { setProviderModelOrder: { provider: "kimi", modelOrder: ["terra", "luna", provider.models[0]!.slug] } },
-  ]);
-  assert.deepEqual(host.snapshot().favoriteModels, []);
-  assert.notStrictEqual(host.snapshot().favoriteModels, favoriteModels);
-  assert.deepEqual(host.snapshot().providerModelPreferences?.kimi, { hiddenModels: [], modelOrder: ["terra", "luna", provider.models[0]!.slug] });
-  assert.deepEqual(options.modelPreferences(), local);
-  enabled = false;
   assert.deepEqual(host.snapshot().favoriteModels, local.favoriteModels);
   assert.deepEqual(host.snapshot().providerModelPreferences, local.providerModelPreferences);
-  enabled = true;
-  client.config = { ...client.config, environment: { ...environment, serverVersion: "0.1.14" } };
-  assert.deepEqual(host.snapshot().favoriteModels, local.favoriteModels);
-  await host.toggleFavoriteModel("kimi", "luna");
-  assert.equal(writes.length, 3);
-  assert.deepEqual(options.modelPreferences().favoriteModels, [...local.favoriteModels, { instanceId: "kimi", model: "luna" }]);
-});
-
-test("Shared preferences route from each view's server and propagate only to connected compatible provider instances", async (t) => {
-  const { host, client } = await viewsHarness({ forkFeaturesEnabled: () => true }); t.after(() => host.dispose());
-  const localModel = provider.models[0]!.slug;
-  const models = [...provider.models, { slug: "luna", name: "Luna", isCustom: false, capabilities: null }];
-  const config = (id: string, version: string, models: ServerConfig["providers"][number]["models"], order: string[] = [], driver = provider.driver): ServerConfig => ({
-    providers: [{ ...provider, models, driver }],
-    environment: { environmentId: id, label: id, serverVersion: version, capabilities: {} },
-    settings: { ...DEFAULT_SERVER_SETTINGS, favorites: [], providerModelPreferences: { [provider.instanceId]: { hiddenModels: [], modelOrder: order } } },
-  }) as unknown as ServerConfig;
-  client.config = config("audit", "0.1.14-rev.1", models, ["local-only", localModel, "luna"]);
-  const remotes = new Map([
-    ["fork", config("fork", "0.1.14-rev.2", models, ["luna", localModel])],
-    ["official", config("official", "0.1.14", models)],
-    ["different-driver", config("different-driver", "0.1.14-rev.1", models, [], "codex" as typeof provider.driver)],
-    ["offline", config("offline", "0.1.14-rev.1", models)],
-  ]);
-  const writes: Array<{ id: string; patch: ServerSettingsPatch }> = [];
-  const update = (id: string, patch: ServerSettingsPatch) => {
-    writes.push({ id, patch });
-    const current = id === "audit" ? client.config : remotes.get(id)!;
-    const settings = applyServerSettingsPatch(current.settings!, patch);
-    if (id === "audit") client.config = { ...client.config, settings };
-    else remotes.set(id, { ...remotes.get(id)!, settings });
-    return settings;
-  };
-  Object.assign(client, {
-    updateSettings: async (patch: ServerSettingsPatch) => update("audit", patch),
-    threadEnvironment: (id: string) => id === "second" ? { environmentId: "fork", label: "fork" } : undefined,
-    configForThread: (id: string) => id === "second" ? remotes.get("fork") : client.config,
-    configForEnvironment: (id: string) => remotes.get(id),
-    environmentCalls: (id: string) => ({ updateSettings: async (patch: ServerSettingsPatch) => update(id, patch) }),
-    remoteStatuses: () => [...remotes.keys()].map(id => ({ environmentId: id, label: id, httpBaseUrl: `https://${id}.invalid`, enabled: true, state: id === "offline" ? "disconnected" : "connected", expiresAt: null })),
-  });
-  host.registerView("remote-tab"); await host.selectThread("second", "remote-tab");
-  assert.deepEqual(host.snapshot("remote-tab").providerModelPreferences?.kimi?.modelOrder, ["luna", localModel]);
-  assert.deepEqual(host.snapshot().providerModelPreferences?.kimi?.modelOrder, ["local-only", localModel, "luna"]);
-  await host.toggleFavoriteModel("kimi", "luna", "remote-tab");
-  await host.setModelVisibility("kimi", localModel, false, "remote-tab");
-  await host.reorderModel("kimi", localModel, "luna", ["luna", localModel], "remote-tab");
-  assert.equal(writes.length, 6);
-  assert.deepEqual(new Set(writes.map(({ id }) => id)), new Set(["audit", "fork"]));
-  assert.deepEqual(host.snapshot("remote-tab").providerModelPreferences?.kimi, { hiddenModels: [localModel], modelOrder: [localModel, "luna"] });
-  assert.deepEqual(host.snapshot().providerModelPreferences?.kimi, { hiddenModels: [localModel], modelOrder: ["local-only", localModel, "luna"] });
-  assert.deepEqual(host.snapshot().favoriteModels, [{ instanceId: "kimi", model: "luna" }]);
+  assert.deepEqual(options.modelPreferences(), local);
 });

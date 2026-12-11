@@ -125,7 +125,6 @@ const BINARY_MIME_TYPES = new Map([
   [".tar", "application/x-tar"],
   [".gz", "application/gzip"],
   [".tgz", "application/gzip"],
-  [".dmg", "application/x-apple-diskimage"],
   [".sqlite", "application/vnd.sqlite3"],
   [".sqlite3", "application/vnd.sqlite3"],
   [".db", "application/vnd.sqlite3"],
@@ -148,7 +147,6 @@ export function binaryPreviewKind(file: {
       "application/gzip",
       "application/x-gzip",
       "application/x-compressed-tar",
-      "application/x-apple-diskimage",
     ].includes(mime)
   )
     return "archive";

@@ -52,9 +52,6 @@ export interface PairingConnectionInput {
   readonly host?: string;
   readonly pairingCode?: string;
   readonly expectedEnvironmentId?: EnvironmentId;
-  readonly autoAddedVia?: EnvironmentId;
-  /** Sends the one-time code only to the checked address, never on to where it redirects. */
-  readonly refuseRedirects?: boolean;
 }
 
 export interface SshConnectionInput {
@@ -128,11 +125,8 @@ export const preparePairingRegistration = Effect.fn(
 )(function* (input: PairingConnectionInput) {
   const target = yield* resolvePairingTarget(input);
   const presentation = yield* ClientCapabilities.ClientPresentation;
-  const requestInit = input.refuseRedirects ? { requestInit: { redirect: "error" as const } } : {};
-  // The identity check must read the same origin the code is sent to.
   const descriptor = yield* fetchRemoteEnvironmentDescriptor({
     httpBaseUrl: target.httpBaseUrl,
-    ...requestInit,
   }).pipe(Effect.mapError(mapRemoteEnvironmentError));
   // Checked before redeeming the one-time code, so a wrong link is not spent.
   if (
@@ -154,7 +148,6 @@ export const preparePairingRegistration = Effect.fn(
       label: descriptor.label,
       httpBaseUrl: target.httpBaseUrl,
       wsBaseUrl: target.wsBaseUrl,
-      ...(input.autoAddedVia === undefined ? {} : { autoAddedVia: input.autoAddedVia }),
     }),
   };
   // The registry checks again under its lease; this early check keeps a refused code unspent.
@@ -185,7 +178,6 @@ export const preparePairingRegistration = Effect.fn(
       credential: target.credential,
       clientMetadata: presentation.metadata,
       dpopProof: dpopProof.value,
-      ...requestInit,
     }).pipe(
       // A rejected pairing code carries no DPoP reason; only a reported DPoP failure gets its hint.
       Effect.mapError((error) =>
@@ -206,7 +198,6 @@ export const preparePairingRegistration = Effect.fn(
     httpBaseUrl: target.httpBaseUrl,
     credential: target.credential,
     clientMetadata: presentation.metadata,
-    ...requestInit,
   }).pipe(Effect.mapError(mapRemoteEnvironmentError));
 
   return new BearerConnectionRegistration({
@@ -220,22 +211,10 @@ export const preparePairingRegistration = Effect.fn(
 const registerPairingConnection = Effect.fn(
   "clientRuntime.connection.onboarding.registerPairingConnection",
 )(function* (input: PairingConnectionInput) {
-  const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
-  if (
-    input.autoAddedVia !== undefined &&
-    input.expectedEnvironmentId !== undefined &&
-    (yield* SubscriptionRef.get(registry.entries)).has(input.expectedEnvironmentId)
-  ) {
-    return input.expectedEnvironmentId;
-  }
   const registration = yield* preparePairingRegistration(input);
+  const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
   const knownAddressOnly = input.expectedEnvironmentId === undefined;
-  if (
-    !(yield* registry.register(registration, {
-      knownAddressOnly,
-      onlyIfAbsent: input.autoAddedVia !== undefined,
-    }))
-  ) {
+  if (!(yield* registry.register(registration, { knownAddressOnly }))) {
     return registration.target.environmentId;
   }
   yield* registry.setCompatibility(registration.target.environmentId, null);
@@ -352,9 +331,6 @@ export const prepareBearerConnectionUpdate = Effect.fn(
       label,
       httpBaseUrl,
       wsBaseUrl: deriveWsBaseUrl(httpBaseUrl),
-      ...(entry.profile.value.autoAddedVia === undefined
-        ? {}
-        : { autoAddedVia: entry.profile.value.autoAddedVia }),
     }),
     credential: credential.value,
   });
@@ -388,6 +364,9 @@ const provisionSshRegistration = Effect.fn(
     sshTunnelClaim: provisioned.bootstrap.tunnelClaim,
   };
 });
+
+export const prepareSshRegistration = (input: SshConnectionInput) =>
+  provisionSshRegistration(input).pipe(Effect.map(({ registration }) => registration));
 
 const registerSshConnection = Effect.fn(
   "clientRuntime.connection.onboarding.registerSshConnection",

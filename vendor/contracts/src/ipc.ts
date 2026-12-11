@@ -380,17 +380,6 @@ export const DesktopUpdateCheckResultSchema = Schema.Struct({
   state: DesktopUpdateStateSchema,
 });
 
-/** A stable upstream release newer than this build. It is only announced, never installed. */
-export interface DesktopUpstreamRelease {
-  version: string;
-  url: string;
-}
-
-export const DesktopUpstreamReleaseSchema = Schema.Struct({
-  version: Schema.String,
-  url: Schema.String,
-});
-
 export const PRIMARY_LOCAL_ENVIRONMENT_ID = "primary";
 
 export interface DesktopEnvironmentBootstrap {
@@ -533,7 +522,6 @@ export const DesktopServerExposureModeSchema = Schema.Literals([
 ]);
 
 export interface DesktopServerExposureState {
-  attachedToService?: boolean;
   mode: DesktopServerExposureMode;
   endpointUrl: string | null;
   advertisedHost: string | null;
@@ -542,7 +530,6 @@ export interface DesktopServerExposureState {
 }
 
 export const DesktopServerExposureStateSchema = Schema.Struct({
-  attachedToService: Schema.optionalKey(Schema.Boolean),
   mode: DesktopServerExposureModeSchema,
   endpointUrl: Schema.NullOr(Schema.String),
   advertisedHost: Schema.NullOr(Schema.String),
@@ -1136,14 +1123,6 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
-export const DesktopCloseWindowBehaviorSchema = Schema.Literals([
-  "ask",
-  "tray",
-  "app-only",
-  "app-and-service",
-]);
-export type DesktopCloseWindowBehavior = typeof DesktopCloseWindowBehaviorSchema.Type;
-
 export interface DesktopBridge {
   getAppBranding: () => DesktopAppBranding | null;
   getDatabaseMigrationProgress?: () => Promise<DatabaseMigrationProgress | null>;
@@ -1173,10 +1152,6 @@ export interface DesktopBridge {
   /** False when the OS turned off middle-click PRIMARY paste (`gtk-enable-primary-paste`). */
   getPrimaryPasteEnabled?: () => boolean;
   getLocalEnvironmentBootstraps: () => readonly DesktopEnvironmentBootstrap[];
-  /** True where closing the window can hide it to a system tray icon (Windows and Linux). */
-  supportsTray?: boolean;
-  getCloseWindowBehavior: () => DesktopCloseWindowBehavior;
-  setCloseWindowBehavior: (behavior: DesktopCloseWindowBehavior) => Promise<void>;
   getLocalEnvironmentEnabled: () => boolean;
   setLocalEnvironmentEnabled: (enabled: boolean) => Promise<void>;
   /** The environment ID recorded in this app's T3 home, such as its own machine's background service. */
@@ -1268,10 +1243,6 @@ export interface DesktopBridge {
   ) => Promise<DesktopUpdateState>;
   checkForUpdate: () => Promise<DesktopUpdateCheckResult>;
   downloadUpdate: () => Promise<DesktopUpdateActionResult>;
-  /** The newer upstream release, if any; announces only and never installs. */
-  getUpstreamRelease: () => Promise<DesktopUpstreamRelease | null>;
-  /** Asks for confirmation, then downloads and reinstalls the running version. */
-  reinstallCurrentVersion: () => Promise<void>;
   /** With a version, installs only that downloaded build. */
   installUpdate: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;
   onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;

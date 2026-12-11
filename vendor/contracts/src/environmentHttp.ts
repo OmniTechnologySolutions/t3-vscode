@@ -30,13 +30,6 @@ import {
   AuthMcpTokenResult,
   AuthPairingCredentialResult,
   AuthRevokeClientSessionInput,
-  AuthRenewClientSessionInput,
-  AuthRenewClientSessionResult,
-  AuthCreateAppInviteInput,
-  AuthCreateAppInviteResult,
-  AuthRevokeAppInviteInput,
-  AuthRevokeAppInviteResult,
-  AuthTakePendingAppInvitesResult,
   AuthRevokePairingLinkInput,
   AuthApproveConnectDeviceInput,
   AuthApproveConnectDeviceResult,
@@ -57,7 +50,6 @@ import {
 import {
   DpopFailureReason,
   AuthSessionId,
-  EnvironmentId,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -80,10 +72,6 @@ import {
   EnvironmentSpeechTranscriptionResult,
 } from "./speech.ts";
 import { PeerLinkClientPairingCredential, PeerLinkClientPairingRequest } from "./peerLink.ts";
-import {
-  PeerLinkSettingsSecretRequest,
-  PeerLinkSettingsSecretResponse,
-} from "./settingsSecretCopy.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
   OrchestrationV2ShellHttpSnapshot,
@@ -93,7 +81,6 @@ import {
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadTranscript,
 } from "./orchestrationV2.ts";
-import { PeerLink, PeerLinkCreateInput, PeerLinkError } from "./peerLink.ts";
 import { Project, ProjectMutation, ProjectSnapshot } from "./project.ts";
 import {
   PullRequestDiffInput,
@@ -146,8 +133,6 @@ export type EnvironmentAuthInvalidReason = typeof EnvironmentAuthInvalidReason.T
 
 export const EnvironmentOperationForbiddenReason = Schema.Literals([
   "current_session_revoke_not_allowed",
-  "desktop_app_only",
-  "session_not_renewable",
 ]);
 export type EnvironmentOperationForbiddenReason = typeof EnvironmentOperationForbiddenReason.Type;
 
@@ -162,8 +147,6 @@ export const EnvironmentInternalErrorReason = Schema.Literals([
   "pairing_link_revoke_failed",
   "client_sessions_load_failed",
   "client_session_revoke_failed",
-  "client_session_renew_failed",
-  "app_invite_failed",
   "connect_device_approve_failed",
   "connect_device_revoke_failed",
   "project_snapshot_failed",
@@ -191,26 +174,6 @@ export class EnvironmentRequestInvalidError extends Schema.TaggedError<Environme
 
   override get message(): string {
     return `The environment rejected the request (${this.reason}).`;
-  }
-}
-
-/** A link the environment was asked to make failed; `reason` is the peer link's own. */
-export class EnvironmentPeerLinkFailedError extends Schema.TaggedError<EnvironmentPeerLinkFailedError>()(
-  "EnvironmentPeerLinkFailedError",
-  {
-    code: Schema.Literal("peer_link_failed"),
-    reason: PeerLinkError.fields.reason,
-    detail: Schema.String,
-    answeredAs: Schema.optionalKey(Schema.String),
-  },
-  { httpApiStatus: 422 },
-) {
-  [HttpServerRespondable.symbol]() {
-    return HttpServerResponse.schemaJson(EnvironmentPeerLinkFailedError)(this, { status: 422 });
-  }
-
-  override get message(): string {
-    return this.detail;
   }
 }
 
@@ -546,8 +509,11 @@ export function formatConnectReachable(
   ].join(" · ");
 }
 
-/** Sections of docs/user/t3-connect-troubleshooting.md (GitHub heading anchors). */
-const T3_CONNECT_TROUBLESHOOTING_SECTIONS = [
+/**
+ * Sections of docs/user/t3-connect-troubleshooting.md. Each is the GitHub anchor of a
+ * heading there; the test fails when a heading is renamed without updating this list.
+ */
+export const T3_CONNECT_TROUBLESHOOTING_SECTIONS = [
   "the-hosts-tunnel-is-offline",
   "port-7844-is-blocked-on-the-host",
   "the-tunnel-works-but-t3-code-does-not-answer",
@@ -620,39 +586,6 @@ export const AuthOtherClientSessionsRevokeResult = Schema.Struct({
 });
 export type AuthOtherClientSessionsRevokeResult = typeof AuthOtherClientSessionsRevokeResult.Type;
 
-/** Links this environment to another, as `peerLinks.link` does, for clients without its socket. */
-export const AuthLinkPeerInput = Schema.Struct({
-  ...PeerLinkCreateInput.fields,
-  /** Turns on Linked environments here first when it is off; that also needs settings access. */
-  enableLinkedEnvironments: Schema.optionalKey(Schema.Boolean),
-});
-export type AuthLinkPeerInput = typeof AuthLinkPeerInput.Type;
-
-export const AuthLinkPeerResult = Schema.Struct({
-  link: PeerLink,
-  /** The environment was linked already; its pairing code was left unused. */
-  alreadyLinked: Schema.Boolean,
-  /** Linked environments was off here and this request turned it on. */
-  enabledLinkedEnvironments: Schema.Boolean,
-});
-export type AuthLinkPeerResult = typeof AuthLinkPeerResult.Type;
-
-export const AuthEnableLinkedEnvironmentsResult = Schema.Struct({
-  /** Linked environments was off and this request turned it on. */
-  enabledLinkedEnvironments: Schema.Boolean,
-});
-export type AuthEnableLinkedEnvironmentsResult = typeof AuthEnableLinkedEnvironmentsResult.Type;
-
-/** Asks the linked environment when this one's link to it ends, as after a renewal there. */
-export const AuthRefreshPeerLinkExpiryInput = Schema.Struct({ environmentId: EnvironmentId });
-export type AuthRefreshPeerLinkExpiryInput = typeof AuthRefreshPeerLinkExpiryInput.Type;
-
-export const AuthRefreshPeerLinkExpiryResult = Schema.Struct({
-  /** Absent when the linked environment did not say, as one that no longer accepts the link. */
-  expiresAt: Schema.optionalKey(Schema.DateTimeUtc),
-});
-export type AuthRefreshPeerLinkExpiryResult = typeof AuthRefreshPeerLinkExpiryResult.Type;
-
 class EnvironmentMetadataHttpApi extends HttpApiGroup.make("metadata").add(
   HttpApiEndpoint.get("descriptor", "/.well-known/t3/environment", {
     success: ExecutionEnvironmentDescriptor,
@@ -722,21 +655,6 @@ class EnvironmentAuthHttpApi extends HttpApiGroup.make("auth")
     }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
-    HttpApiEndpoint.post("revokeCurrentSession", "/api/auth/session/revoke", {
-      headers: OptionalBearerHeaders,
-      success: AuthClientSessionRevokeResult,
-      error: [EnvironmentInternalError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("renewClient", "/api/auth/clients/renew", {
-      headers: OptionalBearerHeaders,
-      payload: AuthRenewClientSessionInput,
-      success: AuthRenewClientSessionResult,
-      error: EnvironmentSessionRevokeErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
     HttpApiEndpoint.post("approveConnectDevice", "/api/auth/connect-devices/approve", {
       headers: OptionalBearerHeaders,
       payload: AuthApproveConnectDeviceInput,
@@ -757,57 +675,6 @@ class EnvironmentAuthHttpApi extends HttpApiGroup.make("auth")
       headers: OptionalBearerHeaders,
       success: AuthOtherClientSessionsRevokeResult,
       error: EnvironmentScopedOperationErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
-  ) {}
-
-/** Fork-only access endpoints; older servers answer 404. */
-class EnvironmentAccessHttpApi extends HttpApiGroup.make("access")
-  .add(
-    HttpApiEndpoint.post("createAppInvite", "/api/app-invites", {
-      headers: OptionalBearerHeaders,
-      payload: AuthCreateAppInviteInput,
-      success: AuthCreateAppInviteResult,
-      error: [EnvironmentRequestInvalidError, ...EnvironmentScopedOperationErrors],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("revokeAppInvite", "/api/app-invites/revoke", {
-      headers: OptionalBearerHeaders,
-      payload: AuthRevokeAppInviteInput,
-      success: AuthRevokeAppInviteResult,
-      error: EnvironmentScopedOperationErrors,
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    // Only this environment's own desktop app may take its invites.
-    HttpApiEndpoint.post("takePendingAppInvites", "/api/app-invites/take", {
-      headers: OptionalBearerHeaders,
-      success: AuthTakePendingAppInvitesResult,
-      error: [EnvironmentOperationForbiddenError, EnvironmentInternalError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("linkPeer", "/api/peer-links/link", {
-      headers: OptionalBearerHeaders,
-      payload: AuthLinkPeerInput,
-      success: AuthLinkPeerResult,
-      error: [EnvironmentPeerLinkFailedError, ...EnvironmentScopedOperationErrors],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    // Through the server, so its settings change at once rather than when it next reads them.
-    HttpApiEndpoint.post("enableLinkedEnvironments", "/api/peer-links/enable", {
-      headers: OptionalBearerHeaders,
-      success: AuthEnableLinkedEnvironmentsResult,
-      error: [EnvironmentPeerLinkFailedError, ...EnvironmentScopedOperationErrors],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("refreshPeerLinkExpiry", "/api/peer-links/refresh-expiry", {
-      headers: OptionalBearerHeaders,
-      payload: AuthRefreshPeerLinkExpiryInput,
-      success: AuthRefreshPeerLinkExpiryResult,
-      error: [EnvironmentPeerLinkFailedError, ...EnvironmentScopedOperationErrors],
     }).middleware(EnvironmentAuthenticatedAuth),
   ) {}
 
@@ -1049,13 +916,6 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
     }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
-    HttpApiEndpoint.post("unloadModel", "/api/voice/models/unload", {
-      headers: OptionalBearerHeaders,
-      success: Schema.Void,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
     HttpApiEndpoint.get("models", "/api/voice/models", {
       headers: OptionalBearerHeaders,
       query: { benchmarks: Schema.optionalKey(Schema.Literal("1")) },
@@ -1211,31 +1071,18 @@ class EnvironmentConnectHttpApi extends HttpApiGroup.make("connect")
  * What a linking environment asks of this one over its link, outside `/mcp`. The handler accepts
  * only a peer link's own session, so no agent's tool list ever carries it.
  */
-class EnvironmentPeerLinkHttpApi extends HttpApiGroup.make("peerLink")
-  .add(
-    HttpApiEndpoint.post("clientPairing", "/api/peer-link/client-pairing", {
-      headers: OptionalBearerHeaders,
-      payload: PeerLinkClientPairingRequest,
-      success: PeerLinkClientPairingCredential,
-      error: [
-        EnvironmentHttpUnauthorizedError,
-        EnvironmentHttpForbiddenError,
-        EnvironmentHttpInternalServerError,
-      ],
-    }),
-  )
-  .add(
-    HttpApiEndpoint.post("settingsSecret", "/api/peer-link/settings-secret", {
-      headers: OptionalBearerHeaders,
-      payload: PeerLinkSettingsSecretRequest,
-      success: PeerLinkSettingsSecretResponse,
-      error: [
-        EnvironmentHttpUnauthorizedError,
-        EnvironmentHttpForbiddenError,
-        EnvironmentHttpInternalServerError,
-      ],
-    }),
-  ) {}
+class EnvironmentPeerLinkHttpApi extends HttpApiGroup.make("peerLink").add(
+  HttpApiEndpoint.post("clientPairing", "/api/peer-link/client-pairing", {
+    headers: OptionalBearerHeaders,
+    payload: PeerLinkClientPairingRequest,
+    success: PeerLinkClientPairingCredential,
+    error: [
+      EnvironmentHttpUnauthorizedError,
+      EnvironmentHttpForbiddenError,
+      EnvironmentHttpInternalServerError,
+    ],
+  }),
+) {}
 
 // Path tokens and optional body signatures authenticate webhooks; read raw bytes to verify signatures.
 const WebhookParams = Schema.Struct({
@@ -1261,7 +1108,6 @@ class EnvironmentWebhooksHttpApi extends HttpApiGroup.make("webhooks")
 export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentMetadataHttpApi)
   .add(EnvironmentAuthHttpApi)
-  .add(EnvironmentAccessHttpApi)
   .add(EnvironmentMcpOAuthHttpApi)
   .add(EnvironmentOrchestrationHttpApi)
   .add(EnvironmentPullRequestsHttpApi)

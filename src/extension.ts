@@ -17,10 +17,9 @@ import { resolveT3Home } from "./host/serverDiscovery.js";
 import { SecretCredentialStore } from "./host/sessionStore.js";
 import { T3Client } from "./host/t3Client.js";
 import { coalescedRun } from "./host/coalescedRun.js";
-import { recordKey, renewDpopToken, revokeRemoteSession } from "./host/environmentAuth.js";
+import { recordKey, renewDpopToken } from "./host/environmentAuth.js";
 import { MultiEnvironmentClient } from "./host/multiEnvironmentClient.js";
 import { EnvironmentCatalog } from "./host/environmentCatalog.js";
-import { createSharedMachineList } from "./host/sharedMachineList.js";
 import { registerEnvironmentCommands } from "./host/environmentCommands.js";
 import { getWorkspaceContext } from "./host/workspaceContext.js";
 import { Events, type ProjectSelection, type ProjectSummary } from "./shared/bridge.js";
@@ -38,8 +37,6 @@ let environments: MultiEnvironmentClient | null = null;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const config = vscode.workspace.getConfiguration("t3-vscode");
-  let forkFeaturesEnabled = config.get<boolean>("forkFeatures.enabled", false);
-  let addLinkedMachines = config.get<boolean>("forkFeatures.addLinkedMachines", true);
   const home = resolveT3Home(config.get<string>("t3Home"));
   const serverStartupHint = context.extensionMode === vscode.ExtensionMode.Development
     && resolve(home) === `/tmp/t3-vscode-dev-${basename(context.extensionUri.fsPath)}`
@@ -57,14 +54,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   const output = vscode.window.createOutputChannel("T3 VSCode", { log: true });
   context.subscriptions.push(output);
-  let windowFocused = vscode.window.state.focused;
-  const sharedMachines = createSharedMachineList({ catalog, client, focused: () => windowFocused,
-    enabled: () => forkFeaturesEnabled,
-    addLinkedMachines: () => addLinkedMachines,
-    revoke: record => revokeRemoteSession(record, message => output.warn(message)),
-  });
-  const environmentControls = registerEnvironmentCommands({ catalog, client, localEnvironmentId: () => hostState?.snapshot().environment?.environmentId,
-    linkedMachines: sharedMachines.linkedMachines });
+  const environmentControls = registerEnvironmentCommands({ catalog, client, localEnvironmentId: () => hostState?.snapshot().environment?.environmentId });
   const modelPreferences = new ModelPreferenceStore(context.globalState);
   const taskOrigins = new TaskOriginStore(context.globalState);
   hostState = new HostState({ draftStore: new ComposerDraftStore(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "composer-drafts", createHash("sha256").update(home).digest("hex").slice(0, 24))), home, serverStartupHint, credentials: new SecretCredentialStore(context.secrets),
@@ -87,7 +77,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const config = vscode.workspace.getConfiguration("t3-vscode");
       return config.update("usage.panelAccounts", value, config.inspect("usage.panelAccounts")?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
     },
-    forkFeaturesEnabled: () => forkFeaturesEnabled,
     modelPreferences: () => modelPreferences.read(),
     searchPreferences: context.workspaceState.get("sessionSearchPreferences", {}),
     saveSearchPreferences: (preferences) => context.workspaceState.update("sessionSearchPreferences", preferences),
@@ -197,18 +186,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       await bridge.performThreadAction(thread.id, choice.action);
     }),
-    vscode.window.onDidChangeWindowState(event => {
-      if (windowFocused === event.focused) return;
-      windowFocused = event.focused; void sharedMachines.refresh();
-    }),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration("t3-vscode.forkFeatures")) {
-        const settings = vscode.workspace.getConfiguration("t3-vscode");
-        forkFeaturesEnabled = settings.get<boolean>("forkFeatures.enabled", false);
-        addLinkedMachines = settings.get<boolean>("forkFeatures.addLinkedMachines", true);
-        void sharedMachines.refresh();
-      }
-      if (event.affectsConfiguration("t3-vscode.forkFeatures.enabled") || event.affectsConfiguration("t3-vscode.dateFormat") || event.affectsConfiguration("t3-vscode.timeFormat") || event.affectsConfiguration("t3-vscode.messageNavigation") || event.affectsConfiguration("t3-vscode.scheduledTasks.defaultSpeed") || event.affectsConfiguration("t3-vscode.usage.panelAccounts") || FONT_SIZE_KEYS.some((key) => event.affectsConfiguration(`t3-vscode.${key}`))) hostState?.refreshAppearance();
+      if (event.affectsConfiguration("t3-vscode.dateFormat") || event.affectsConfiguration("t3-vscode.timeFormat") || event.affectsConfiguration("t3-vscode.messageNavigation") || event.affectsConfiguration("t3-vscode.scheduledTasks.defaultSpeed") || event.affectsConfiguration("t3-vscode.usage.panelAccounts") || FONT_SIZE_KEYS.some((key) => event.affectsConfiguration(`t3-vscode.${key}`))) hostState?.refreshAppearance();
       if (event.affectsConfiguration("t3-vscode.usage") || event.affectsConfiguration("t3-vscode.refresh")) meters.update();
       if (event.affectsConfiguration("t3-vscode.refresh.defaultIntervalMinutes") || event.affectsConfiguration("t3-vscode.refresh.worktreeIntervalMinutes")) hostState?.refreshIntervalsChanged();
       if (event.affectsConfiguration("t3-vscode.t3Home")) {
@@ -226,17 +205,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // One sync at a time: a removal arriving mid-read gets a fresh pass, so an older read never reconnects a removed machine.
   const syncEnvironments = coalescedRun(async () => { await client.setRemoteEnvironments(await catalog.list()); });
   client.onRemoteStatus = () => { environmentControls.clearRecoveredIgnores(); hostState?.remoteEnvironmentsChanged(); };
-  let lastLinkState = "";
-  const watchLinks = hostState.onDidChangeState(state => {
-    if (!forkFeaturesEnabled) { lastLinkState = ""; return; }
-    const config = client.config;
-    const signature = JSON.stringify([client.connected, config?.environment.environmentId, config?.environment.serverVersion,
-      config?.environment.capabilities.linkClientPairing, config?.settings.linkedEnvironmentsEnabled, state.peerLinks?.denial,
-      state.peerLinks?.links.map(link => [link.environmentId, link.access])]);
-    if (signature !== lastLinkState) { lastLinkState = signature; void sharedMachines.refresh(); }
-  });
-  context.subscriptions.push(catalog.onDidChange(() => { void syncEnvironments(); void sharedMachines.refresh(); }),
-    { dispose: () => { watchLinks(); sharedMachines.dispose(); } }, ...environmentControls.disposables);
+  context.subscriptions.push(catalog.onDidChange(() => { void syncEnvironments(); }), ...environmentControls.disposables);
   void syncEnvironments();
   await hostState.start();
 }

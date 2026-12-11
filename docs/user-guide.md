@@ -24,10 +24,6 @@ A machine paired before it was updated to T3 Code 0.1.11 keeps its old kind of p
 
 Paired machines and their credentials are stored once in VS Code's secret storage and shared by every profile on this computer, so pair each machine only once.
 
-With **Fork Features: Enabled** on a supported local fork server, VS Code automatically adds machines your local T3 server links to with **Full access**, using its own sign-in on each machine. **Manage Environments** labels these connections **Added automatically**. If a full-access link disappears or its access is reduced, VS Code removes its automatic connection and attempts to revoke its own sign-in there. Machines you paired yourself stay in your list. Choosing **Remove** or having your sign-in revoked is remembered across profiles, so automatic addition leaves that machine alone until you pair it again. A linked machine that cannot be automatically added appears as **Linked — Connect** in Manage Environments.
-
-Turn off **Fork Features: Add Linked Machines** (`t3-vscode.forkFeatures.addLinkedMachines`) under Connection to stop automatic additions while keeping link-following removal on. Turning off fork features pauses both automatic additions and removals.
-
 A remote session appears in Sessions only when its project's Git repository (upstream or origin remote) matches a folder in the window. Its row shows the machine name. You can read, reply, queue or steer, approve, rename, archive, pin, fork and use **Edit from here**; file links open in your local checkout. A disconnected machine's sessions stay listed while it reconnects, and commands sent meanwhile report it as disconnected. Each machine uses the single address in its pairing link.
 
 Not yet available for remote sessions: starting new sessions, checkout, branch and worktree actions, saved-turn diffs and **Restore files to this point**. Local sessions are unchanged.
@@ -194,8 +190,6 @@ A side chat asks a side question without derailing the conversation. Start one w
 The model picker browses configured provider instances and Favorites. Search finds visible models across every provider using T3's fuzzy matching, and stars save favorites across extension sessions. **Manage models** lets you show/hide models and reorder them by dragging the six-dot grip or pressing Alt+Up/Down on it; provider counts reflect the visible list. Saved visibility also applies to search and Favorites, and explicitly enabled legacy models retain their configured position. Arrow keys navigate results; Enter chooses a model and Escape closes the picker. The effort control next to the model selects its advertised levels; models without that capability omit it. Models that advertise a service tier or fast mode (for example Codex Fast/Ultrafast) also get a **Speed** control; a tier above Standard is marked with a bolt because it costs more per request. With nothing chosen it shows the server default. The visible Code/Plan toggle has been removed.
 
 By default, favorites, visibility and ordering are saved in VS Code. Configure them with the picker's stars and **Manage models** controls. Custom models continue to come from the conversation's T3 server.
-
-Enable **Fork Features: Enabled** (`t3-vscode.forkFeatures.enabled`) under **Connection** in native Settings to use shared model preferences when the connected server supports them. This setting is off by default and only applies to the busFred/myt3code fork. The picker reads the conversation's server settings, and changes also apply on other connected, supported fork servers with the same provider instance and driver. Each machine retains its own extra models in its order. Official T3 Code and unsupported servers continue using VS Code's saved preferences. Turn the setting off at any time to return to those saved preferences.
 
 ## References, citations and attachments
 

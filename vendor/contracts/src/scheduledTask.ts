@@ -111,13 +111,7 @@ export function isWebhookDedupeTemplate(template: string): boolean {
   );
 }
 
-const WebhookDedupeTemplate = Schema.String.check(
-  Schema.makeFilter(
-    (value) =>
-      isWebhookDedupeTemplate(value) ||
-      "Expected at least one request placeholder ({{body.<path>}}, {{headers.<name>}}, {{query.<name>}} or {{request}}), such as {{body.id}}.",
-  ),
-);
+const WebhookDedupeTemplate = Schema.String.check(Schema.makeFilter(isWebhookDedupeTemplate));
 
 const ScheduledTaskWebhookDedupe = Schema.Struct({
   replayKey: Schema.optional(WebhookDedupeTemplate),
@@ -126,7 +120,7 @@ const ScheduledTaskWebhookDedupe = Schema.Struct({
     Schema.Int.check(Schema.isBetween({ minimum: 10, maximum: 3600 })),
   ),
 }).annotate({
-  description: "Key templates such as {{body.id}}. Window in seconds, default 120.",
+  description: "Replay and coalesce key templates. Window in seconds, default 120.",
 });
 
 export const MAX_WEBHOOK_FILTERS = 16;

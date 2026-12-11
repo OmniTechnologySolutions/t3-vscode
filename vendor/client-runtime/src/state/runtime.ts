@@ -945,7 +945,7 @@ export function createEnvironmentSubscriptionAtomFamily<R, ER, Input, A, E>(
     Input,
     A,
     E,
-    EnvironmentSupervisor.EnvironmentSupervisor | AtomRegistry.AtomRegistry | R
+    EnvironmentSupervisor.EnvironmentSupervisor | R
   >,
 ) {
   const idleTtlMs = options.idleTtlMs ?? 5 * 60_000;
