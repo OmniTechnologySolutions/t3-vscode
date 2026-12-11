@@ -12,7 +12,7 @@ import { worktreeCleanupIdentity } from "./worktreeGit";
 import { WorktreeEnvironmentManager, parseWorktreeEnvironmentProfile, runEnvironmentCommand, acquireWorktreeLease, type EnvironmentCommand, type EnvironmentRunner } from "./worktreeEnvironment";
 
 async function fixture(t: { after: (action: () => Promise<void>) => void }) {
-  const root = await fs.mkdtemp(path.join(tmpdir(), "t3-env-test-"));
+  const root = await fs.mkdtemp(path.join(await fs.realpath(tmpdir()), "t3-env-test-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const projectRoot = path.join(root, "project");
   const worktreePath = path.join(root, "worktree");
