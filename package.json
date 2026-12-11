@@ -443,6 +443,13 @@
             "scope": "machine",
             "description": "T3 home directory (the server's data dir, default ~/.t3 or $T3CODE_HOME). Empty = auto. Change only to point at an isolated/dev server. Machine-scoped: a workspace cannot set it, because it decides which server receives this machine's credential.",
             "order": 1
+          },
+          "t3-vscode.linkedMachines.autoAdd": {
+            "type": "boolean",
+            "default": true,
+            "scope": "application",
+            "description": "Add machines that this T3 server's linked environments reach, when the server can hand out a pairing for them (full-access links only). A machine removed from VS Code stays removed until you pair it again.",
+            "order": 2
           }
         }
       }

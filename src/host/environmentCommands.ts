@@ -75,7 +75,7 @@ export function registerEnvironmentCommands(input: {
     const items: Item[] = [
       ...records.map((record): Item => {
         const status = statuses.get(record.environmentId);
-        return { label: record.label, environmentId: record.environmentId, description: `${new URL(record.httpBaseUrl).host}`,
+        return { label: record.label, environmentId: record.environmentId, description: `${new URL(record.httpBaseUrl).host}${record.autoAddedVia ? " · Added automatically" : ""}`,
           detail: record.enabled ? `${stateLabel[status?.state ?? "connecting"]}${status?.error ? ` — ${status.error}` : ""}` : stateLabel.disabled };
       }),
       { label: "$(add) Add environment…" },

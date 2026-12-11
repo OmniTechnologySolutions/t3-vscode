@@ -32,6 +32,8 @@ export interface RemoteEnvironmentRecord {
   readonly enabled: boolean;
   readonly addedAt: string;
   readonly serverVersion?: string;
+  /** The machine this environment's peer link supplied; absent for a machine the user paired by hand. */
+  readonly autoAddedVia?: string;
   /** A problem the user chose to ignore; it stays quiet until the machine reconnects or is paired again. */
   readonly ignoredStatus?: IgnorableEnvironmentStatus;
 }
@@ -98,6 +100,7 @@ const parseRecord = (raw: unknown): RemoteEnvironmentRecord | null => {
     // bearer token, so such a pairing asks to be paired again instead.
     ...(r.auth === "dpop" ? { auth: "dpop" as const, ...(parseDeviceKey(r.dpopKey) ? { dpopKey: parseDeviceKey(r.dpopKey)! } : {}) } : {}),
     ...(isString(r.serverVersion) ? { serverVersion: r.serverVersion } : {}),
+    ...(isString(r.autoAddedVia) && r.autoAddedVia ? { autoAddedVia: r.autoAddedVia } : {}),
     ...(IGNORABLE.has(r.ignoredStatus) ? { ignoredStatus: r.ignoredStatus as IgnorableEnvironmentStatus } : {}),
   };
 };
@@ -190,6 +193,33 @@ export class EnvironmentCatalog {
 
   async wasRemoved(environmentId: string): Promise<boolean> {
     return (await this.secrets.get(REMOVED_PREFIX + environmentId)) === "1";
+  }
+
+  /** Holds the per-machine lock while a link pairs it, so two windows never pair the same machine twice. */
+  claimAutoAdd(environmentId: string): Promise<(() => Promise<void>) | null> {
+    return this.tryLock(`auto-add:${environmentId}`);
+  }
+
+  /** Adds a machine a peer link supplied. An existing or deliberately removed machine is never replaced. */
+  async upsertAutoAdded(record: RemoteEnvironmentRecord, viaEnvironmentId: string): Promise<boolean> {
+    let added = false;
+    await this.mutate(async (all) => {
+      if (all.some((entry) => entry.environmentId === record.environmentId) || await this.wasRemoved(record.environmentId)) return all;
+      added = true;
+      return [...all, { ...record, autoAddedVia: viaEnvironmentId }];
+    });
+    return added;
+  }
+
+  /** Removes a machine whose link on this environment has gone. Manual pairings are never touched, and the machine may return with its link. */
+  async removeAutoAdded(environmentId: string, viaEnvironmentId: string): Promise<void> {
+    let removed: RemoteEnvironmentRecord | undefined;
+    await this.mutate(async (all) => {
+      removed = all.find((entry) => entry.environmentId === environmentId && entry.autoAddedVia === viaEnvironmentId);
+      return removed ? all.filter((entry) => entry !== removed) : all;
+    }, async () => {
+      if (removed) await this.secrets.delete(tokenKey(removed));
+    });
   }
 
   async upsert(record: RemoteEnvironmentRecord): Promise<void> {

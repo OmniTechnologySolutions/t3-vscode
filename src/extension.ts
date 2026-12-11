@@ -21,6 +21,7 @@ import { recordKey, renewDpopToken } from "./host/environmentAuth.js";
 import { MultiEnvironmentClient } from "./host/multiEnvironmentClient.js";
 import { EnvironmentCatalog } from "./host/environmentCatalog.js";
 import { registerEnvironmentCommands } from "./host/environmentCommands.js";
+import { createLinkedMachines, linkedMachinesSignature } from "./host/linkedMachines.js";
 import { getWorkspaceContext } from "./host/workspaceContext.js";
 import { Events, type ProjectSelection, type ProjectSummary } from "./shared/bridge.js";
 import { resolveMessageNavigation } from "./shared/messageNavigation.js";
@@ -55,6 +56,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const output = vscode.window.createOutputChannel("T3 VSCode", { log: true });
   context.subscriptions.push(output);
   const environmentControls = registerEnvironmentCommands({ catalog, client, localEnvironmentId: () => hostState?.snapshot().environment?.environmentId });
+  // Machines the local server's peer links reach are added on their own; the setting turns that off.
+  let autoAddLinkedMachines = config.get<boolean>("linkedMachines.autoAdd", true);
+  const linkedMachines = createLinkedMachines({ catalog, client, enabled: () => autoAddLinkedMachines });
+  context.subscriptions.push({ dispose: () => linkedMachines.dispose() });
   const modelPreferences = new ModelPreferenceStore(context.globalState);
   const taskOrigins = new TaskOriginStore(context.globalState);
   hostState = new HostState({ draftStore: new ComposerDraftStore(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "composer-drafts", createHash("sha256").update(home).digest("hex").slice(0, 24))), home, serverStartupHint, credentials: new SecretCredentialStore(context.secrets),
@@ -100,10 +105,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   provider = new T3WebviewProvider(context.extensionUri, registry, bridge, hostState, context.workspaceState);
   const notifications = new InputNotificationTracker();
+  let linkSignature = "";
   const unlisten = hostState.onDidChangeState((state) => {
     bridge.pushState();
     provider.updateTitles();
     meters.update();
+    // Pushes are frequent; the reconciler asks the server for its links only when the connection changes.
+    const signature = linkedMachinesSignature(client);
+    if (signature !== linkSignature) { linkSignature = signature; void linkedMachines.refresh(); }
     for (const thread of notifications.update(state)) {
       void vscode.window.showInformationMessage(`T3 VSCode: "${thread.title || "Untitled session"}" needs ${thread.pendingRuntimeRequest?.kind === "user_input" ? "your input" : "your approval"}.`, "Open session").then(async (choice) => {
         if (choice !== "Open session" || !hostState?.snapshot().threads.some((item) => item.id === thread.id)) return;
@@ -190,6 +199,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (event.affectsConfiguration("t3-vscode.dateFormat") || event.affectsConfiguration("t3-vscode.timeFormat") || event.affectsConfiguration("t3-vscode.messageNavigation") || event.affectsConfiguration("t3-vscode.scheduledTasks.defaultSpeed") || event.affectsConfiguration("t3-vscode.usage.panelAccounts") || FONT_SIZE_KEYS.some((key) => event.affectsConfiguration(`t3-vscode.${key}`))) hostState?.refreshAppearance();
       if (event.affectsConfiguration("t3-vscode.usage") || event.affectsConfiguration("t3-vscode.refresh")) meters.update();
       if (event.affectsConfiguration("t3-vscode.refresh.defaultIntervalMinutes") || event.affectsConfiguration("t3-vscode.refresh.worktreeIntervalMinutes")) hostState?.refreshIntervalsChanged();
+      if (event.affectsConfiguration("t3-vscode.linkedMachines.autoAdd")) {
+        autoAddLinkedMachines = vscode.workspace.getConfiguration("t3-vscode").get<boolean>("linkedMachines.autoAdd", true);
+        void linkedMachines.refresh();
+      }
       if (event.affectsConfiguration("t3-vscode.t3Home")) {
         void vscode.window
           .showInformationMessage("T3 home setting changed. Reload the window to apply it.", "Reload")
@@ -205,8 +218,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // One sync at a time: a removal arriving mid-read gets a fresh pass, so an older read never reconnects a removed machine.
   const syncEnvironments = coalescedRun(async () => { await client.setRemoteEnvironments(await catalog.list()); });
   client.onRemoteStatus = () => { environmentControls.clearRecoveredIgnores(); hostState?.remoteEnvironmentsChanged(); };
-  context.subscriptions.push(catalog.onDidChange(() => { void syncEnvironments(); }), ...environmentControls.disposables);
+  context.subscriptions.push(catalog.onDidChange(() => { void syncEnvironments(); void linkedMachines.refresh(); }), ...environmentControls.disposables);
   void syncEnvironments();
+  void linkedMachines.refresh();
   await hostState.start();
 }
 
