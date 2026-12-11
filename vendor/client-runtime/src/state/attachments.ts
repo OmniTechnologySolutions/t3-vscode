@@ -14,7 +14,6 @@ import type { M } from "gt-i18n";
 import type { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
-import { createCheckHttpOriginCommand } from "./connections.ts";
 import {
   createEnvironmentRpcCommand,
   awaitAtomResult,
@@ -34,7 +33,6 @@ export function createAttachmentEnvironmentAtoms<R, E>(
       label: "environment-command:attachments:delete",
       tag: WS_METHODS.attachmentsDelete,
     }),
-    checkHttpOrigin: createCheckHttpOriginCommand(runtime),
   };
 }
 
@@ -206,28 +204,13 @@ export function clampFileAttachmentUploadBytes(advertisedMaxUploadBytes: number)
   return Math.min(advertisedMaxUploadBytes, PROVIDER_SEND_TURN_MAX_FILE_BYTES);
 }
 
-const megabyteFormats = new Map<string | undefined, Intl.NumberFormat>();
-
-/** `locale` is the app's formatting locale; `undefined` follows the host's, like `Intl`. */
-export function formatAttachmentSize(
-  sizeBytes: number,
-  resolve: M = mFallback,
-  locale: string | undefined,
-): string {
+export function formatAttachmentSize(sizeBytes: number, resolve: M = mFallback): string {
   if (sizeBytes === 0) return resolve(msg("0 bytes"));
   const kilobytes = Math.max(1, Math.ceil(sizeBytes / 1024));
   // Pick the unit after rounding, so 1023.5 KB reads "1.0 MB", not "1024 KB".
-  if (kilobytes < 1024) return resolve(msg`${{ size: kilobytes }} KB`);
-  let format = megabyteFormats.get(locale);
-  if (!format) {
-    format = new Intl.NumberFormat(locale, {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-      useGrouping: false,
-    });
-    megabyteFormats.set(locale, format);
-  }
-  return resolve(msg`${{ size: format.format(sizeBytes / (1024 * 1024)) }} MB`);
+  return kilobytes >= 1024
+    ? resolve(msg`${{ size: (sizeBytes / (1024 * 1024)).toFixed(1) }} MB`)
+    : resolve(msg`${{ size: kilobytes }} KB`);
 }
 
 export function fileAttachmentTooLargeMessage(

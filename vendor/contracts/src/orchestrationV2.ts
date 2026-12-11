@@ -716,9 +716,6 @@ export function isCompactionCommandMessage(message: CompactionMessageFields): bo
 
 const LEADING_COMMAND = /^\s*(?:\/|\p{Sc}[a-zA-Z0-9:_-]*[a-zA-Z])/u;
 
-/** Providers parse a slash command or skill mention such as `$deploy` at the start of a prompt. */
-export const startsWithProviderCommand = (text: string): boolean => LEADING_COMMAND.test(text);
-
 /**
  * Who sent a message, in a line the model reads before its text, or the text unchanged when a
  * person typed it. Providers parse slash commands and skill mentions such as `$deploy` from the
@@ -731,12 +728,9 @@ export function withMessageSenderNote(
     readonly scheduledTaskId?: ScheduledTaskId | undefined;
     readonly senderThreadId?: ThreadId | undefined;
     readonly linkedSender?: OrchestrationV2LinkedSender | undefined;
-    readonly batchedMessageCount?: number | undefined;
   },
   text: string,
 ): string {
-  // A batch names every sender in its own header.
-  if (message.batchedMessageCount !== undefined) return text;
   const agent = message.createdBy === "agent";
   const note =
     agent && message.linkedSender !== undefined
@@ -748,7 +742,7 @@ export function withMessageSenderNote(
           : agent && message.creationSource === "mcp"
             ? "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]"
             : undefined;
-  if (note === undefined || startsWithProviderCommand(text)) return text;
+  if (note === undefined || LEADING_COMMAND.test(text)) return text;
   return text === "" ? note : `${note}\n\n${text}`;
 }
 
@@ -944,10 +938,6 @@ export const OrchestrationV2Run = Schema.Struct({
    * the turn started, and their updates must not put an unanswered run back.
    */
   output: Schema.optional(OrchestrationV2RunOutput),
-  /** Put ahead of its queue by a restart, a skipped compaction or a reorder, so it runs alone. */
-  queueStandalone: Schema.optional(Schema.Boolean),
-  /** Never ran: its message started with others as one turn in this run. */
-  batchedIntoRunId: Schema.optional(RunId),
 });
 export type OrchestrationV2Run = typeof OrchestrationV2Run.Type;
 
@@ -1627,8 +1617,6 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
    * the workflow's opening instead and keep the script behind a disclosure.
    */
   workflowScript: Schema.optional(Schema.Boolean),
-  /** The text frames this many queued messages from other threads' agents, each with its sender. */
-  batchedMessageCount: Schema.optional(PositiveInt),
   id: MessageId,
   threadId: ThreadId,
   runId: Schema.NullOr(RunId),
@@ -1672,8 +1660,6 @@ export const OrchestrationV2UserInputQuestion = Schema.Struct({
     }),
   ),
   multiSelect: Schema.optional(Schema.Boolean),
-  /** The fewest options a non-empty multi-select answer may check. */
-  minSelections: Schema.optional(PositiveInt),
   allowCustomAnswer: Schema.optional(Schema.Boolean),
   initialAnswer: Schema.optional(Schema.String),
   required: Schema.optional(Schema.Boolean),
@@ -1863,11 +1849,7 @@ export type OrchestrationV2UserMessageInputIntent =
 const OrchestrationV2SystemNoticeLevel = Schema.Literals(["info", "warning", "error"]);
 
 /** A notice about an MCP server that a sign-in from the thread would fix. */
-const OrchestrationV2McpSignIn = Schema.Struct({
-  server: Schema.String,
-  /** An agent just added the server at the user's request, so this finishes that setup. */
-  requested: Schema.optionalKey(Schema.Literal(true)),
-});
+const OrchestrationV2McpSignIn = Schema.Struct({ server: Schema.String });
 
 /** A same-harness model or effort change that took effect with this message. */
 export const OrchestrationV2ModelSwitch = Schema.Struct({
@@ -2045,7 +2027,6 @@ export const OrchestrationV2TurnItem = Schema.Union([
     linkedSender: Schema.optional(OrchestrationV2LinkedSender),
     idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
     workflowScript: OrchestrationV2ConversationMessage.fields.workflowScript,
-    batchedMessageCount: OrchestrationV2ConversationMessage.fields.batchedMessageCount,
     freshContext: OrchestrationV2Run.fields.freshContext,
     inputIntent: OrchestrationV2UserMessageInputIntent,
     text: Schema.String,
@@ -2965,7 +2946,6 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     linkedSender: Schema.optional(OrchestrationV2LinkedSender),
     idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
     workflowScript: OrchestrationV2ConversationMessage.fields.workflowScript,
-    batchedMessageCount: OrchestrationV2ConversationMessage.fields.batchedMessageCount,
     freshContext: OrchestrationV2Run.fields.freshContext,
     inputIntent: OrchestrationV2UserMessageInputIntent,
     text: Schema.String,
@@ -3671,8 +3651,6 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     ...ThreadPullRequestKey.fields,
-    /** The host's own address for the pull request, when it differs from the link's. */
-    url: Schema.optional(TrimmedNonEmptyString),
     snapshot: ThreadPullRequestSnapshot,
     stack: Schema.NullOr(ThreadPullRequestStack),
   }),
@@ -3703,11 +3681,6 @@ export const OrchestrationV2Command = Schema.Union([
     until: Schema.optional(PullRequestWatchUntil),
     /** Whether CI was pending with no failure yet when the watch started, so any failure is news. */
     checksPending: Schema.optional(Schema.Boolean),
-    /**
-     * With `watching`, the start time of the link's last ended watch (null: none) when the caller
-     * looked. A stopped link whose last ended watch differs was stopped since, and stays stopped.
-     */
-    expectedEndedWatch: Schema.optional(Schema.NullOr(IsoDateTime)),
     link: Schema.optional(
       Schema.Struct({
         url: TrimmedNonEmptyString,
@@ -4538,7 +4511,7 @@ export const OrchestrationV2OlderSettledThreadsPage = Schema.Struct({
 export type OrchestrationV2OlderSettledThreadsPage =
   typeof OrchestrationV2OlderSettledThreadsPage.Type;
 
-/** Active and archived threads on a worktree path, including subagent children a shell may leave out. */
+/** Active threads on a worktree path, including subagent children a shell may leave out. */
 export const OrchestrationV2WorktreeThreadIds = Schema.Struct({
   threadIds: Schema.Array(ThreadId),
 });
@@ -4609,8 +4582,6 @@ export const OrchestrationV2ThreadHistoryPage = withRecordIdTable(
     subagents: Schema.optionalKey(Schema.Array(OrchestrationV2Subagent)),
     /** The page ends before the request's cursor: rows between them are not in it. */
     detached: Schema.optionalKey(Schema.Literal(true)),
-    /** True when the page lacks a human user turn and an earlier human user message (or human user turn, if the page already includes a human steer) exists before `nextCursor`. */
-    hasEarlierUserMessage: Schema.optionalKey(Schema.Literal(true)),
     idTable: IdTableMarker,
   }),
   () => null,
@@ -4722,8 +4693,6 @@ export class OrchestrationV2ThreadLaunchError extends Schema.TaggedError<Orchest
     projectId: ProjectId,
     message: Schema.String,
     cause: Schema.optional(Schema.Defect()),
-    // Nothing was created: the requested thread id belongs to another thread, so retry with a new one.
-    threadIdTaken: Schema.optional(Schema.Literal(true)),
   },
 ) {}
 

@@ -48,10 +48,20 @@ export function recordAuth(record: RemoteEnvironmentRecord, key: DeviceKey | nul
   return dpopAuth(key, current ?? (async () => ({ token: record.accessToken, expiresAt: record.expiresAt })));
 }
 
-/** Best effort: verify the destination again and revoke only this client's session. */
-export async function revokeRemoteSession(record: RemoteEnvironmentRecord, warn: (message: string) => void = console.warn): Promise<void> {
+export interface SignOutDeps {
+  readonly fetch?: typeof fetch;
+  /** Confirms the address still answers as the paired machine, before anything is sent to it. */
+  readonly reachable?: (httpBaseUrl: string, environmentId: string) => Promise<boolean>;
+}
+
+/**
+ * Ends this computer's own session on a paired machine (`POST /api/auth/session/revoke`). Best effort:
+ * false when the machine is not the paired one, cannot be reached, refuses, or predates the endpoint.
+ * Never throws; the caller decides whether to keep the entry.
+ */
+export async function signOutRemoteSession(record: RemoteEnvironmentRecord, deps: SignOutDeps = {}): Promise<boolean> {
   try {
-    if (!await reachesLinkedEnvironment(record.httpBaseUrl, record.environmentId)) throw new Error("Remote destination unavailable");
+    if (!await (deps.reachable ?? reachesLinkedEnvironment)(record.httpBaseUrl, record.environmentId)) return false;
     const key = await recordKey(record);
     const requestInit: RequestInit = { redirect: "error" };
     let current = record;
@@ -59,13 +69,16 @@ export async function revokeRemoteSession(record: RemoteEnvironmentRecord, warn:
       current = { ...record, ...await renewDpopToken(record, key, Date.now, requestInit) };
     }
     const url = new URL("/api/auth/session/revoke", current.httpBaseUrl).toString();
-    const headers = await authHeaders(recordAuth(current, key), "POST", url);
-    const result = await runWithFetch(Effect.gen(function* () {
-      const client = yield* makeEnvironmentHttpApiGroupClient(current.httpBaseUrl, "auth");
-      return yield* client.revokeCurrentSession({ headers });
-    }).pipe(Effect.provideService(FetchHttpClient.RequestInit, requestInit), Effect.timeout("3 seconds")));
-    if (result.revoked) return;
-  } catch { /* The server may be unreachable or lack session revocation. */ }
-  // Remote errors, addresses and labels may contain credentials.
-  warn("Could not revoke an automatically paired machine's session on the remote server. Local catalog removal is unaffected.");
+    const auth = await authHeaders(recordAuth(current, key), "POST", url);
+    const response = await (deps.fetch ?? fetch)(url, {
+      method: "POST",
+      headers: { accept: "application/json", authorization: auth.authorization, ...(auth.dpop ? { dpop: auth.dpop } : {}) },
+      redirect: "error",
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok) return false;
+    return (await response.json() as { revoked?: unknown }).revoked === true;
+  } catch {
+    return false;
+  }
 }

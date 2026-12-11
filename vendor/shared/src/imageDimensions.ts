@@ -28,18 +28,7 @@ function readPng(bytes: Uint8Array): ImageDimensions | null {
     return null;
   }
   const data = view(bytes);
-  const dimensions = { width: data.getUint32(16), height: data.getUint32(20) };
-  for (let offset = 8; offset + 8 <= bytes.length;) {
-    const end = offset + 12 + data.getUint32(offset);
-    const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
-    if (end > bytes.length || type === "IDAT") break;
-    if (type === "eXIf") {
-      if (!tiffOrientationSwapsAxes(bytes, offset + 8, end - 4)) break;
-      return { width: dimensions.height, height: dimensions.width };
-    }
-    offset = end;
-  }
-  return dimensions;
+  return { width: data.getUint32(16), height: data.getUint32(20) };
 }
 
 function readGif(bytes: Uint8Array): ImageDimensions | null {
@@ -130,11 +119,7 @@ function exifOrientationSwapsAxes(bytes: Uint8Array, start: number, end: number)
   if (end - start < 14 || String.fromCharCode(...bytes.subarray(start, start + 4)) !== "Exif") {
     return false;
   }
-  return tiffOrientationSwapsAxes(bytes, start + 6, end);
-}
-
-function tiffOrientationSwapsAxes(bytes: Uint8Array, tiff: number, end: number): boolean {
-  if (end - tiff < 8) return false;
+  const tiff = start + 6;
   const data = view(bytes);
   const littleEndian = bytes[tiff] === 0x49 && bytes[tiff + 1] === 0x49;
   if (!littleEndian && !(bytes[tiff] === 0x4d && bytes[tiff + 1] === 0x4d)) return false;

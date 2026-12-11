@@ -2,7 +2,7 @@
 
 Source copied (src only) from the T3 Code repo:
 
-- **Upstream:** <https://github.com/pingdotgg/t3code>
+- **Upstream:** <https://github.com/OmniTechSolutionsCA/t3code> (this project's fork; the extension vendors from no other source)
 - **Source pin:** [`VERSION.json`](./VERSION.json)
 
 ## What is here
@@ -88,12 +88,12 @@ version; the root also declares Effect because the host adapter imports it.
 ## Syncing from the fork
 
 ```sh
-node scripts/sync-vendor.mjs /path/to/myt3code [tag-or-commit]
+node scripts/sync-vendor.mjs /path/to/t3code [commit]
 ```
 
-The script reads the committed source (HEAD by default). For an untagged commit,
-`VERSION.json` records the nearest fork release as its base and marks the source
-unreleased. The script computes the client closure (including new
+The script reads the committed source (HEAD by default). A commit with no release
+tag is recorded in `VERSION.json` as `<server version>+<commit>` and marked unreleased;
+a `vX.Y.Z-rev.N` tag, if present, is used instead. The script computes the client closure (including new
 entries imported by the whole packages), resolves catalog dependencies, trims
 exports and applies the extension adapters from `scripts/vendor-patches/`.
 It updates `VERSION.json`, removes obsolete package files, and reports new

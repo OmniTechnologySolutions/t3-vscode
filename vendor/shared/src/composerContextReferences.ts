@@ -1,6 +1,6 @@
 import {
   COMPOSER_CONTEXT_LABEL_MAX_CHARS,
-  ComposerContextId,
+  type ComposerContextId,
   type ComposerContextKind,
   type ComposerContextRecord,
   type ElementContextDetails,
@@ -14,10 +14,7 @@ import type { Nodes } from "mdast";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-import {
-  expandAssistantCitationsForProvider,
-  type AssistantCitationCommentAuthor,
-} from "./assistantCitations.ts";
+import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
 import { replaceThreadLinks, threadLinkCandidates } from "./threadLinks.ts";
 
 const CONTEXT_PROTOCOL = "t3-context:";
@@ -186,10 +183,11 @@ function codeRanges(markdown: string, inline = false, unclosed = false) {
   const sourceOffset = markdown.startsWith("\uFEFF") ? 1 : 0;
   const visit = (node: Nodes) => {
     if (node.type === "code" || (inline && node.type === "inlineCode")) {
-      const position = node.position;
-      if (position?.start.offset === undefined || position.end.offset === undefined) return;
-      const start = position.start.offset + sourceOffset;
-      const end = position.end.offset + sourceOffset;
+      const parserStart = node.position?.start.offset;
+      const parserEnd = node.position?.end.offset;
+      if (parserStart === undefined || parserEnd === undefined) return;
+      const start = parserStart + sourceOffset;
+      const end = parserEnd + sourceOffset;
       if (node.type === "inlineCode") {
         ranges.push({ start, end });
         return;
@@ -198,15 +196,12 @@ function codeRanges(markdown: string, inline = false, unclosed = false) {
       const opener = FENCE_OPENER.exec(source)?.[0];
       const lastLineStart = Math.max(source.lastIndexOf("\n"), source.lastIndexOf("\r")) + 1;
       const closer = FENCE_CLOSER.exec(source.slice(lastLineStart))?.[1];
-      const sourceLines = position.end.line - position.start.line + 1;
-      const valueLines = node.value.length === 0 ? 0 : node.value.split(/\r\n|\r|\n/).length;
       if (
         opener !== undefined &&
         lastLineStart > 0 &&
         closer !== undefined &&
         closer[0] === opener[0] &&
-        closer.length >= opener.length &&
-        valueLines + 2 <= sourceLines
+        closer.length >= opener.length
       ) {
         ranges.push({ start, end });
       } else if (unclosed && opener !== undefined) {
@@ -471,11 +466,9 @@ function formatEnvelopeEntry(
 export function projectComposerContextForProvider(input: {
   text: string;
   records: ReadonlyArray<ComposerContextRecord>;
-  citationCommentAuthor?: AssistantCitationCommentAuthor;
 }): string {
   const occurrences = collectComposerContextReferences(input.text);
-  if (occurrences.length === 0)
-    return expandAssistantCitationsForProvider(input.text, input.citationCommentAuthor);
+  if (occurrences.length === 0) return expandAssistantCitationsForProvider(input.text);
   const recordsById = new Map<ComposerContextId, ComposerContextRecord | undefined>();
   for (const record of input.records) {
     recordsById.set(record.contextId, recordsById.has(record.contextId) ? undefined : record);
@@ -494,7 +487,6 @@ export function projectComposerContextForProvider(input: {
             occurrence.contextId,
           ),
     ),
-    input.citationCommentAuthor,
   );
   const seen = new Set<ComposerContextId>();
   const entries: string[] = [];
@@ -588,39 +580,5 @@ export function remapComposerContextAttachments(
         ? { ...record, attachmentId: ids.get(record.attachmentId) ?? record.attachmentId }
         : record,
     ),
-  };
-}
-
-/** Imports with fresh identities so a pasted record cannot overwrite an existing snapshot. */
-export function reidentifyComposerContext(
-  text: string,
-  records: readonly ComposerContextRecord[],
-  createId: () => string,
-) {
-  const ids = new Map(
-    records.map((record) => [record.contextId, ComposerContextId.make(createId())]),
-  );
-  return {
-    text: replaceComposerContextReferences(text, (ref) =>
-      formatComposerContextReference({
-        ...ref,
-        contextId: ids.get(ref.contextId) ?? ref.contextId,
-      }),
-    ),
-    context: {
-      version: 1 as const,
-      records: records.map((record) => ({
-        ...record,
-        contextId: ids.get(record.contextId)!,
-        ...(record.kind === "preview-annotation" &&
-        "screenshotContextId" in record &&
-        record.screenshotContextId
-          ? {
-              screenshotContextId:
-                ids.get(record.screenshotContextId) ?? record.screenshotContextId,
-            }
-          : {}),
-      })),
-    },
   };
 }

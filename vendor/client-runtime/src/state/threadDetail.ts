@@ -1,11 +1,13 @@
-import type {
+import {
+  OrchestrationV2AppThread,
   OrchestrationV2ConversationMessage,
-  OrchestrationV2ThreadProjection,
-  ScopedThreadRef,
+  OrchestrationV2TurnItem,
+  type OrchestrationV2ThreadProjection,
+  type ScopedThreadRef,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { sameData } from "./sameData.ts";
 
 import {
   deriveThreadQueueWorkflowState,
@@ -159,6 +161,10 @@ function toThreadStructure(projection: OrchestrationV2ThreadProjection): ThreadS
   };
 }
 
+const sameTurnItem = Schema.toEquivalence(OrchestrationV2TurnItem);
+const sameAppThread = Schema.toEquivalence(OrchestrationV2AppThread);
+const sameMessage = Schema.toEquivalence(OrchestrationV2ConversationMessage);
+
 // Overlays previous's structure on next, so the fields the strip functions
 // remove are exactly the ones ignored here.
 function sameApartFromStripped<T extends object>(
@@ -179,7 +185,7 @@ function sameTurnItemStructure(previous: TurnItem, next: TurnItem): boolean {
   if (previous.id !== next.id || previous.type !== next.type || structure === previous) {
     return false;
   }
-  return sameApartFromStripped(sameData, previous, structure, next);
+  return sameApartFromStripped(sameTurnItem, previous, structure, next);
 }
 
 // A streaming reply's text also lands on its message; readers of that text read the live thread.
@@ -190,7 +196,7 @@ function sameMessageStructure(
   if (previous === next) return true;
   if (!previous.streaming || !next.streaming || previous.id !== next.id) return false;
   const { text: _text, updatedAt: _updatedAt, ...structure } = previous;
-  return sameApartFromStripped(sameData, previous, structure, next);
+  return sameApartFromStripped(sameMessage, previous, structure, next);
 }
 
 function sameProjectionArray<T>(
@@ -262,7 +268,7 @@ export function sameThreadStructure(
   if (
     previous.thread !== next.thread &&
     !sameApartFromStripped(
-      sameData,
+      sameAppThread,
       previous.thread,
       toThreadStructureThread(previous.thread),
       next.thread,

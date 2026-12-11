@@ -1,7 +1,6 @@
 import {
   fileBasename,
   isAbsolutePath,
-  isPosixAbsolutePath,
   isWindowsAbsolutePath,
   stripSlashPrefixedWindowsDrive,
 } from "./path.ts";
@@ -134,12 +133,9 @@ export function resolvePathLinkTarget(rawPath: string, cwd: string): string {
   return formatFilePathPosition({ ...position, path: resolvedPath });
 }
 
-function fileLinkPathKey(path: string): string {
-  return isPosixAbsolutePath(path) ? path : path.replaceAll("\\", "/");
-}
-
-function pathParentSegments(pathKey: string): string[] {
-  const segments = pathKey.split("/").filter((segment) => segment.length > 0);
+function pathParentSegments(path: string): string[] {
+  const normalized = path.replaceAll("\\", "/");
+  const segments = normalized.split("/").filter((segment) => segment.length > 0);
   return segments.slice(0, -1);
 }
 
@@ -148,13 +144,12 @@ export function buildFileLinkParentSuffixByPath(
 ): Map<string, string> {
   const groups = new Map<string, Set<string>>();
   for (const filePath of filePaths) {
-    const pathKey = fileLinkPathKey(filePath);
-    const pathSegments = pathKey.split("/").filter((segment) => segment.length > 0);
-    // Group by the composed name the label shows, so NFC and NFD spellings get suffixes.
-    const basename = pathSegments[pathSegments.length - 1]?.normalize("NFC");
+    const normalizedPath = filePath.replaceAll("\\", "/");
+    const pathSegments = normalizedPath.split("/").filter((segment) => segment.length > 0);
+    const basename = pathSegments[pathSegments.length - 1];
     if (!basename) continue;
     const group = groups.get(basename) ?? new Set<string>();
-    group.add(pathKey);
+    group.add(normalizedPath);
     groups.set(basename, group);
   }
 
@@ -163,9 +158,8 @@ export function buildFileLinkParentSuffixByPath(
     const uniquePaths = [...group];
     if (uniquePaths.length < 2) continue;
 
-    // Compare folders as displayed so canonically equivalent names reach a deeper suffix.
     const parentSegmentsByPath = new Map(
-      uniquePaths.map((filePath) => [filePath, pathParentSegments(filePath.normalize("NFC"))]),
+      uniquePaths.map((filePath) => [filePath, pathParentSegments(filePath)]),
     );
     const suffixCounts = new Map<string, number>();
     for (const segments of parentSegmentsByPath.values()) {
@@ -198,7 +192,7 @@ export function fileLinkLabel(
   file: FilePathPosition,
   parentSuffixByPath: ReadonlyMap<string, string>,
 ): string {
-  const suffix = parentSuffixByPath.get(fileLinkPathKey(file.path));
+  const suffix = parentSuffixByPath.get(file.path.replaceAll("\\", "/"));
   return (
     [
       fileBasename(file.path),

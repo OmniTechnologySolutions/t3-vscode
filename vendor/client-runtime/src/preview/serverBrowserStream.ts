@@ -294,8 +294,7 @@ export function createPreviewStreamClient(
       if (event.data instanceof ArrayBuffer) {
         failures = 0;
         ws.send(ACK_MESSAGE);
-        // An empty message is the server timing the link by its ack.
-        if (event.data.byteLength > 0) events.onFrame(event.data);
+        events.onFrame(event.data);
         return;
       }
       if (typeof event.data !== "string") return;

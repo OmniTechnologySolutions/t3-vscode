@@ -19,11 +19,6 @@ import {
   deriveThreadStructureRuntime,
 } from "./state/threadExecution.ts";
 import {
-  EMPTY_EARLIER_HISTORY_CONTINUATION_BUDGET,
-  nextEarlierHistoryContinuationBudget,
-  type EarlierHistoryContinuationBudget,
-} from "./state/threadHistoryMerge.ts";
-import {
   applyThreadHistoryPage,
   applyThreadStreamItem,
   initialThreadStreamState,
@@ -232,8 +227,6 @@ interface LinkedHistoryWindow {
 interface LinkedHistoryRequest {
   readonly window: LinkedHistoryWindow;
   readonly cursor: string;
-  readonly kind: "earlier" | "restore";
-  readonly budget: EarlierHistoryContinuationBudget;
 }
 
 function includesHistoryAnchor(rows: ReadonlyArray<HistoryAnchor>, anchor: HistoryAnchor): boolean {
@@ -294,14 +287,9 @@ export const followLinkedThread = <E, R, E2, R2>(source: {
       let requested = false;
       let previous = source.previous ?? null;
       let snapshotWindow: LinkedHistoryWindow | null = null;
-      const requestPage = (
-        window: LinkedHistoryWindow,
-        cursor: string,
-        kind: LinkedHistoryRequest["kind"],
-        budget: EarlierHistoryContinuationBudget = EMPTY_EARLIER_HISTORY_CONTINUATION_BUDGET,
-      ) => {
+      const requestPage = (window: LinkedHistoryWindow, cursor: string) => {
         requested = true;
-        Queue.offerUnsafe(requests, { window, cursor, kind, budget });
+        Queue.offerUnsafe(requests, { window, cursor });
       };
       let view: LinkedThreadView = {
         thread: initialThreadStreamState,
@@ -311,7 +299,7 @@ export const followLinkedThread = <E, R, E2, R2>(source: {
         loadEarlier: () => {
           const cursor = view.thread.historyCursor;
           if (requested || snapshotWindow === null || cursor === null) return;
-          requestPage(snapshotWindow, cursor, "earlier");
+          requestPage(snapshotWindow, cursor);
         },
       };
       const show = (patch: Partial<LinkedThreadView>) => {
@@ -362,7 +350,7 @@ export const followLinkedThread = <E, R, E2, R2>(source: {
         snapshotWindow = window;
         requested = false;
         if (window && thread.historyCursor !== null && loadedHistory?.restoreThrough) {
-          requestPage(window, thread.historyCursor, "restore");
+          requestPage(window, thread.historyCursor);
         } else {
           Queue.offerUnsafe(requests, null);
         }
@@ -444,21 +432,7 @@ export const followLinkedThread = <E, R, E2, R2>(source: {
           ) {
             restoreThrough = null;
           }
-          if (restoreThrough !== null && nextCursor !== null) {
-            requestPage(window, nextCursor, "restore");
-          } else if (
-            update.request.kind === "earlier" &&
-            nextCursor !== null &&
-            nextCursor !== cursor
-          ) {
-            const nextBudget = nextEarlierHistoryContinuationBudget(
-              page.success,
-              update.request.budget,
-            );
-            if (nextBudget !== null) {
-              requestPage(window, nextCursor, "earlier", nextBudget);
-            }
-          }
+          if (restoreThrough !== null && nextCursor !== null) requestPage(window, nextCursor);
           return Result.succeed(
             show({
               thread,

@@ -48,18 +48,6 @@ export function exhaustedUsageWindow(
       const auto = exhausted.find((window) => window.id === "autoPercentUsed");
       return /^(auto|default|grok|composer)/.test(model) ? auto && api : api;
     }
-    case "antigravity": {
-      // `agy usage` meters Gemini and Claude/GPT ("3p-") models in separate buckets.
-      const family = model.match(/^(gemini|claude|gpt)-/)?.[1];
-      return exhausted.find((window) => {
-        const pool = window.id.match(/^(gemini|3p)-/)?.[1];
-        return (
-          pool === undefined ||
-          family === undefined ||
-          (pool === "gemini") === (family === "gemini")
-        );
-      });
-    }
     case "codex": {
       // Seat-based plans spend credits only past their plan windows, so the credit cap blocks only plans without them.
       const hasPlanWindows = windows.some(
@@ -305,7 +293,6 @@ export interface LimitAccount {
   readonly key: string;
   readonly driver: ServerProvider["driver"];
   readonly displayName: string | null;
-  readonly acpRegistryIconUrl?: string | undefined;
   readonly email: string | undefined;
   readonly plan: string | undefined;
   readonly accentColor: string | undefined;
@@ -398,7 +385,6 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         displayName?.toLowerCase() === PROVIDER_DISPLAY_NAMES[previous.driver]?.toLowerCase()
           ? null
           : displayName,
-      acpRegistryIconUrl: previous.acpRegistryIconUrl ?? next.acpRegistryIconUrl,
       plan: planSources.get(key)?.plan ?? previous.plan ?? next.plan,
       accentColor: previous.accentColor ?? next.accentColor,
       environments,
@@ -423,8 +409,6 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         key: `${environmentId}:${provider.instanceId}`,
         driver: provider.driver,
         displayName: provider.displayName?.trim() || null,
-        acpRegistryIconUrl:
-          provider.driver === "acpRegistry" ? provider.iconUrl?.trim() || undefined : undefined,
         email: provider.auth.email,
         plan: provider.auth.label,
         accentColor: provider.accentColor,
@@ -536,28 +520,6 @@ export interface LimitPool {
   readonly driver: ServerProvider["driver"];
   readonly accounts: readonly LimitAccount[];
   readonly windows: readonly LimitPoolWindow[];
-}
-
-export function limitPoolHeader(
-  pool: LimitPool,
-  fallbackLabel: string,
-): {
-  readonly label: string;
-  readonly acpRegistryIconUrl: string | undefined;
-} {
-  if (pool.driver !== "acpRegistry") {
-    return { label: fallbackLabel, acpRegistryIconUrl: undefined };
-  }
-  const names = pool.accounts.map((account) => account.displayName?.trim()).filter((name) => name);
-  const label =
-    names.length === pool.accounts.length && new Set(names).size === 1 ? names[0]! : fallbackLabel;
-  const icons = pool.accounts.map((account) => account.acpRegistryIconUrl?.trim());
-  const iconUrls = [...new Set(icons.filter((iconUrl): iconUrl is string => Boolean(iconUrl)))];
-  return {
-    label,
-    acpRegistryIconUrl:
-      icons.length > 0 && icons.every(Boolean) && iconUrls.length === 1 ? iconUrls[0] : undefined,
-  };
 }
 
 function hasDuplicateCursorTotal(pool: LimitPool): boolean {

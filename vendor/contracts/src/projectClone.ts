@@ -5,7 +5,6 @@ import {
   SourceControlCloneProtocol,
   SourceControlProviderKind,
   SourceControlRepositoryInfo,
-  SourceControlSubmodule,
 } from "./sourceControl.ts";
 
 export const PROJECT_CLONE_DETAIL_MAX_LENGTH = 200;
@@ -23,17 +22,6 @@ export type ProjectCloneStage = typeof ProjectCloneStage.Type;
 export const ProjectClonePhase = Schema.Literals(["running", "done", "failed", "cancelled"]);
 export type ProjectClonePhase = typeof ProjectClonePhase.Type;
 
-/**
- * A finished clone whose submodules wait for the user's choice. `choosing` until they pick
- * (or skip), `fetching` while git initializes the chosen ones, `failed` to choose again.
- */
-export const ProjectCloneSubmodules = Schema.Struct({
-  status: Schema.Literals(["choosing", "fetching", "failed"]),
-  entries: Schema.Array(SourceControlSubmodule),
-  error: Schema.NullOr(Schema.String.check(Schema.isMaxLength(PROJECT_CLONE_ERROR_MAX_LENGTH))),
-});
-export type ProjectCloneSubmodules = typeof ProjectCloneSubmodules.Type;
-
 export const ProjectCloneSnapshot = Schema.Struct({
   projectId: ProjectId,
   remoteUrl: TrimmedNonEmptyString,
@@ -49,8 +37,6 @@ export const ProjectCloneSnapshot = Schema.Struct({
   startedAt: IsoDateTime,
   endedAt: Schema.NullOr(IsoDateTime),
   sequence: NonNegativeInt,
-  /** Present only on a done clone started with `chooseSubmodules` whose repository has some. */
-  submodules: Schema.optionalKey(ProjectCloneSubmodules),
 });
 export type ProjectCloneSnapshot = typeof ProjectCloneSnapshot.Type;
 
@@ -69,8 +55,6 @@ export const ProjectCloneStartInput = Schema.Struct({
   remoteUrl: Schema.optional(TrimmedNonEmptyString),
   destinationPath: TrimmedNonEmptyString,
   protocol: Schema.optional(SourceControlCloneProtocol),
-  /** Leave submodules unfetched and let the user pick them once the clone is done. */
-  chooseSubmodules: Schema.optional(Schema.Boolean),
 });
 export type ProjectCloneStartInput = typeof ProjectCloneStartInput.Type;
 
@@ -87,17 +71,25 @@ export const ProjectCloneActionInput = Schema.Struct({
 });
 export type ProjectCloneActionInput = typeof ProjectCloneActionInput.Type;
 
-/** Fetches the chosen submodules recursively; no paths skips them. */
-export const ProjectCloneFetchSubmodulesInput = Schema.Struct({
-  projectId: ProjectId,
-  paths: Schema.Array(TrimmedNonEmptyString),
-});
-export type ProjectCloneFetchSubmodulesInput = typeof ProjectCloneFetchSubmodulesInput.Type;
-
 export const ProjectCloneActionResult = Schema.Struct({
   applied: Schema.Boolean,
 });
 export type ProjectCloneActionResult = typeof ProjectCloneActionResult.Type;
+
+function projectCloneStageLabel(stage: ProjectCloneStage): string {
+  switch (stage) {
+    case "connecting":
+      return "Connecting";
+    case "counting":
+      return "Counting objects";
+    case "receiving":
+      return "Receiving objects";
+    case "resolving":
+      return "Resolving deltas";
+    case "checkout":
+      return "Checking out files";
+  }
+}
 
 export function projectCloneDisplayName(
   snapshot: Pick<ProjectCloneSnapshot, "repository" | "destinationPath">,
@@ -109,4 +101,15 @@ export function projectCloneDisplayName(
     .split(separator)
     .filter((segment) => segment.length > 0);
   return segments[segments.length - 1] ?? snapshot.destinationPath;
+}
+
+export function projectCloneProgressSummary(
+  snapshot: Pick<ProjectCloneSnapshot, "stage" | "percent" | "detail" | "stalled">,
+): string {
+  const parts = [projectCloneStageLabel(snapshot.stage)];
+  if (snapshot.percent !== null) parts.push(`${snapshot.percent}%`);
+  // The detail carries git's last transfer speed, which a stall makes a lie.
+  if (snapshot.stalled) parts.push("Stalled");
+  else if (snapshot.detail) parts.push(snapshot.detail);
+  return parts.join(" · ");
 }

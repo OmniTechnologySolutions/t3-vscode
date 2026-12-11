@@ -1,13 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { AuthEnvironmentScope, AuthMcpClientAccess } from "./auth.ts";
-import {
-  AuthSessionId,
-  EnvironmentId,
-  ThreadId,
-  TrimmedNonEmptyString,
-  TurnItemId,
-} from "./baseSchemas.ts";
+import { EnvironmentId, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
 
 /**
  * A link from this environment to another one (the peer). This environment
@@ -25,8 +19,6 @@ export const PeerLink = Schema.Struct({
   expiresAt: Schema.DateTimeUtc,
   lastReachedAt: Schema.NullOr(Schema.DateTimeUtc),
   lastError: Schema.NullOr(Schema.String),
-  /** The link's session on the peer, which a client with access there can renew. Absent when unknown. */
-  peerSessionId: Schema.optionalKey(AuthSessionId),
 });
 export type PeerLink = typeof PeerLink.Type;
 
@@ -41,15 +33,12 @@ export const PeerLinkSummary = Schema.Struct({
 export type PeerLinkSummary = typeof PeerLinkSummary.Type;
 
 /**
- * A link's name, for a client that may read threads here but not manage access: enough to name
- * and open a linked environment's threads, without its addresses or health. `access` is the
- * stored level, so a client can follow links without probing each peer; servers that predate it
- * leave it out, which reads as unknown.
+ * A link's name only, for a client that may read threads here but not manage access: enough to
+ * name and open a linked environment's threads, without its addresses, access or health.
  */
 export const PeerLinkName = Schema.Struct({
   environmentId: EnvironmentId,
   label: Schema.String,
-  access: Schema.optionalKey(AuthMcpClientAccess),
 });
 export type PeerLinkName = typeof PeerLinkName.Type;
 

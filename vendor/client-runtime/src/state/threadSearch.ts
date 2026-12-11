@@ -1,6 +1,5 @@
 import {
   EnvironmentId,
-  isListedThreadLineage,
   OrchestrationSearchThreadsInput,
   ProjectId,
   type OrchestrationThreadSearchMatch,
@@ -81,60 +80,16 @@ export interface ThreadSearchResultsState {
 }
 
 /**
- * Filters a thread list to top-level searchable conversations: excludes archived
- * threads, subagents, remote delegates (`delegatedFrom`), side chats, workflow
- * steps, and departed handoff copies.
- */
-export function filterSearchableThreads<
-  T extends Pick<EnvironmentThreadShell, "archivedAt" | "lineage"> & {
-    readonly delegatedFrom?: EnvironmentThreadShell["delegatedFrom"] | undefined;
-    readonly handoff?: EnvironmentThreadShell["handoff"] | undefined;
-  },
->(threads: ReadonlyArray<T>): T[] {
-  return threads.filter(
-    (thread) =>
-      thread.archivedAt === null &&
-      thread.handoff?.state !== "departed" &&
-      thread.delegatedFrom == null &&
-      isListedThreadLineage(thread.lineage),
-  );
-}
-
-/**
  * The caller's project scope, which limits message hits on every environment, and how a search
  * reaches environments whose shells omit older settled threads (others ignore it): its names for
  * environments, which its own ranking matches, and whether to skip message search.
  */
 export const ThreadSearchScope = Schema.Struct({
-  /** Per-environment project filter; environments absent from this map are skipped. */
-  projectIdsByEnvironment: Schema.optionalKey(
-    Schema.Record(Schema.String, Schema.Array(ProjectId)),
-  ),
+  projectIds: Schema.optionalKey(Schema.Array(ProjectId)),
   environmentLabels: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   titlesOnly: Schema.optionalKey(Schema.Boolean),
 });
 export type ThreadSearchScope = typeof ThreadSearchScope.Type;
-
-export function groupProjectIdsByEnvironment(
-  refs: ReadonlyArray<{ readonly environmentId: EnvironmentId; readonly projectId: ProjectId }>,
-): Readonly<Record<string, ReadonlyArray<ProjectId>>> {
-  const grouped = new Map<string, ProjectId[]>();
-  for (const ref of refs) {
-    let existing = grouped.get(ref.environmentId);
-    if (existing === undefined) {
-      existing = [];
-      grouped.set(ref.environmentId, existing);
-    }
-    if (!existing.includes(ref.projectId)) existing.push(ref.projectId);
-  }
-  const sortedEntries = [...grouped.entries()].sort(([left], [right]) => left.localeCompare(right));
-  const result: Record<string, ProjectId[]> = {};
-  for (const [environmentId, ids] of sortedEntries) {
-    ids.sort((left, right) => left.localeCompare(right));
-    result[environmentId] = ids;
-  }
-  return result;
-}
 
 const ThreadSearchKey = Schema.fromJsonString(
   Schema.Union([
@@ -205,14 +160,10 @@ export function createThreadSearchResultsAtomFamily<E>(options: {
           : null;
         if (!searchMessages && before === null) continue;
         const label = scope.environmentLabels?.[environmentId];
-        const envProjectIds = scope.projectIdsByEnvironment?.[environmentId];
-        if (scope.projectIdsByEnvironment !== undefined && (envProjectIds?.length ?? 0) === 0) {
-          continue;
-        }
         const result = get(
           options.getSearchAtom(environmentId, {
             query,
-            ...(envProjectIds === undefined ? {} : { projectIds: envProjectIds }),
+            ...(scope.projectIds === undefined ? {} : { projectIds: scope.projectIds }),
             ...(before === null
               ? {}
               : {
@@ -278,17 +229,7 @@ export type ThreadSearchShell = Pick<
   | "latestUserAuthoredMessageAt"
   | "opens"
 > &
-  Partial<
-    Pick<
-      EnvironmentThreadShell,
-      | "projectId"
-      | "settledOverride"
-      | "pinnedAt"
-      | "pullRequests"
-      | "linkedPullRequest"
-      | "branchPullRequest"
-    >
-  >;
+  Partial<Pick<EnvironmentThreadShell, "pullRequests" | "linkedPullRequest" | "branchPullRequest">>;
 
 /**
  * What the web and mobile palettes rank a thread shell by. Pass the
@@ -336,24 +277,6 @@ function buildThreadSearchSubject(
 ): ThreadSearchSubject {
   const activityAt = getThreadSortTimestamp(thread, "updated_at");
   const localOpenedAt = localThreadOpens.get(`${thread.environmentId}:${thread.id}`) ?? 0;
-  // This client's own latest open counts too: the server merged it, or has
-  // no record yet (an older server ignores opens).
-  const opens =
-    localOpenedAt > (thread.opens?.openedAt ?? 0)
-      ? {
-          score: 1,
-          picks: [],
-          ...thread.opens,
-          ...(thread.opens && thread.opens.scoredAt === undefined
-            ? { scoredAt: thread.opens.openedAt }
-            : {}),
-          openedAt: localOpenedAt,
-        }
-      : (thread.opens ?? null);
-  const untouchedAutomated =
-    thread.latestUserMessageAt !== null &&
-    thread.latestUserAuthoredMessageAt === null &&
-    opens === null;
   return {
     id: thread.id,
     title: thread.title,
@@ -362,10 +285,20 @@ function buildThreadSearchSubject(
     environmentLabel: environmentLabel ?? null,
     pullRequests: threadSearchPullRequests(thread),
     activityAt: Number.isFinite(activityAt) ? activityAt : null,
-    opens,
-    ...(untouchedAutomated ? { untouchedAutomated: true } : {}),
-    ...(thread.settledOverride === "settled" ? { settled: true } : {}),
-    ...(thread.pinnedAt != null ? { pinned: true } : {}),
+    // This client's own latest open counts too: the server merged it, or has
+    // no record yet (an older server ignores opens).
+    opens:
+      localOpenedAt > (thread.opens?.openedAt ?? 0)
+        ? {
+            score: 1,
+            picks: [],
+            ...thread.opens,
+            ...(thread.opens && thread.opens.scoredAt === undefined
+              ? { scoredAt: thread.opens.openedAt }
+              : {}),
+            openedAt: localOpenedAt,
+          }
+        : (thread.opens ?? null),
   };
 }
 
@@ -381,15 +314,8 @@ export interface ShownOrder {
 const LATE_ROOM = 3;
 
 /**
- * How long multi-environment message results may freely re-rank after the first
- * environment responds (until the user navigates/hovers into results).
- */
-export const THREAD_SEARCH_SETTLE_MS = 250;
-
-/**
- * Keep shown rows in place once `locked` (after user interaction or the settle
- * window) so late results cannot move the pointer or keyboard target. While
- * unlocked, re-rank freely so faster environments never lock out slower ones.
+ * Keep shown rows in place so late results cannot move the pointer or keyboard target.
+ * Allow up to LATE_ROOM extra rows so late best matches remain visible.
  * Reuse `previous` when unchanged to avoid a React state update.
  */
 export function nextShownOrder(
@@ -397,19 +323,9 @@ export function nextShownOrder(
   query: string,
   ranked: ReadonlyArray<string>,
   limit: number,
-  options?: { readonly locked?: boolean },
 ): ShownOrder {
-  if (previous?.query !== query || options?.locked === false) {
-    const shown = Math.min(limit, ranked.length);
-    if (
-      previous?.query === query &&
-      shown === previous.shown &&
-      ranked.length === previous.keys.length &&
-      ranked.every((key, index) => key === previous.keys[index])
-    ) {
-      return previous;
-    }
-    return { query, keys: ranked, shown };
+  if (previous?.query !== query) {
+    return { query, keys: ranked, shown: Math.min(limit, ranked.length) };
   }
   const listed = new Set(ranked);
   const kept = previous.keys.slice(0, previous.shown).filter((key) => listed.has(key));

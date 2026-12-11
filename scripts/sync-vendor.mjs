@@ -12,10 +12,12 @@ const checkout = resolve(process.argv[2] ?? (() => { throw new Error("Provide th
 const git = (...args) => execFileSync("git", ["-C", checkout, ...args], { encoding: "utf8" }).trim();
 const revision = process.argv[3] ?? "HEAD";
 const commit = git("rev-parse", `${revision}^{commit}`);
+// A release tag (vX.Y.Z-rev.N) names the commit when one exists. Any other commit is vendored
+// as an unreleased source revision, labelled by the server version it declares.
 const version = git("tag", "--points-at", commit).split("\n").find(tag => /^v\d+\.\d+\.\d+-rev\.\d+$/.test(tag))?.slice(1);
-const base = version ?? git("describe", "--tags", "--match", "v[0-9]*-rev.*", "--abbrev=0", commit).slice(1);
-if (!/^\d+\.\d+\.\d+-rev\.\d+$/.test(base)) throw new Error(`No fork release base for ${commit}.`);
-const upstreamVersion = base.split("-rev.")[0];
+const upstreamVersion = version?.split("-rev.")[0] ?? JSON.parse(git("show", `${commit}:apps/server/package.json`)).version;
+if (!/^\d+\.\d+\.\d+$/.test(upstreamVersion ?? "")) throw new Error(`No server version declared at ${commit}.`);
+const base = version ?? `${upstreamVersion}+${commit.slice(0, 12)}`;
 const temporary = mkdtempSync(join(tmpdir(), "t3-vendor-"));
 const source = join(temporary, "source");
 const stage = join(temporary, "vendor");

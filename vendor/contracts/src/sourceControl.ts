@@ -66,29 +66,12 @@ export const SourceControlRepositoryLookupInput = Schema.Struct({
 });
 export type SourceControlRepositoryLookupInput = typeof SourceControlRepositoryLookupInput.Type;
 
-/** One entry of a cloned repository's `.gitmodules`. `url` has credentials removed. */
-export const SourceControlSubmodule = Schema.Struct({
-  name: TrimmedNonEmptyString,
-  path: TrimmedNonEmptyString,
-  url: Schema.NullOr(TrimmedNonEmptyString),
-});
-export type SourceControlSubmodule = typeof SourceControlSubmodule.Type;
-
 export const SourceControlCloneRepositoryInput = Schema.Struct({
   provider: Schema.optional(SourceControlProviderKind),
   repository: Schema.optional(TrimmedNonEmptyString),
   remoteUrl: Schema.optional(TrimmedNonEmptyString),
   destinationPath: TrimmedNonEmptyString,
   protocol: Schema.optional(SourceControlCloneProtocol),
-  submodules: Schema.optional(
-    Schema.Union([
-      Schema.Literal("all"),
-      Schema.Array(TrimmedNonEmptyString).check(Schema.isMinLength(1)),
-    ]).annotate({
-      description:
-        "Submodules to fetch recursively after cloning: 'all', or their paths. Omit to fetch none.",
-    }),
-  ),
 });
 export type SourceControlCloneRepositoryInput = typeof SourceControlCloneRepositoryInput.Type;
 
@@ -96,8 +79,6 @@ export const SourceControlCloneRepositoryResult = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   remoteUrl: TrimmedNonEmptyString,
   repository: Schema.NullOr(SourceControlRepositoryInfo),
-  /** Every submodule the clone declares, fetched or not; absent when it has none. */
-  submodules: Schema.optionalKey(Schema.Array(SourceControlSubmodule)),
 });
 export type SourceControlCloneRepositoryResult = typeof SourceControlCloneRepositoryResult.Type;
 
@@ -185,18 +166,6 @@ export const SourceControlDiscoveryResult = Schema.Struct({
 });
 export type SourceControlDiscoveryResult = typeof SourceControlDiscoveryResult.Type;
 
-/** Why a host refused or could not serve a call, where the provider can tell. Reported in analytics. */
-export const SourceControlFailureReason = Schema.Literals([
-  "missing-tool",
-  "unauthenticated",
-  "forbidden",
-  "rate-limited",
-  "not-found",
-  "unreachable",
-  "invalid",
-]);
-export type SourceControlFailureReason = typeof SourceControlFailureReason.Type;
-
 export class SourceControlProviderError extends Schema.TaggedError<SourceControlProviderError>()(
   "SourceControlProviderError",
   {
@@ -206,7 +175,6 @@ export class SourceControlProviderError extends Schema.TaggedError<SourceControl
     command: Schema.optional(Schema.String),
     repository: Schema.optional(Schema.String),
     reference: Schema.optional(Schema.String),
-    reason: Schema.optional(SourceControlFailureReason),
     detail: Schema.String,
     cause: Schema.optional(Schema.Defect()),
   },
