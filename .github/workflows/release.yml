@@ -1,0 +1,96 @@
+name: Release
+
+# Started by hand from the Actions tab. Builds and tests on Windows, packages the VSIX and
+# publishes a GitHub release tagged with the package.json version.
+#
+# Packaging is gated on a real VS Code native-undo run (see AGENTS.md, "Protected behavior").
+# CI cannot run that check, so the owner must give a waiver reason; it is written into the
+# release notes.
+on:
+  workflow_dispatch:
+    inputs:
+      native_undo_waiver:
+        description: "Why the native-undo gate is waived for this build (recorded in the release notes)"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark the GitHub release as a prerelease"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.repository == 'OmniTechnologySolutions/t3-vscode'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Read version and refuse an existing tag
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Bump the version in package.json first." >&2
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - run: pnpm run typecheck
+      - run: pnpm run build
+      - run: pnpm test
+
+      - name: Package VSIX
+        env:
+          T3_VSCODE_NATIVE_UNDO_WAIVER: ${{ inputs.native_undo_waiver }}
+        run: pnpm package
+
+      - name: Checksum
+        id: files
+        run: |
+          vsix="target-installer/${{ steps.meta.outputs.name }}-${{ steps.meta.outputs.version }}.vsix"
+          test -f "$vsix"
+          sha256sum "$vsix" | sed 's#target-installer/##' > "$vsix.sha256"
+          echo "vsix=$vsix" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIVER: ${{ inputs.native_undo_waiver }}
+        run: |
+          {
+            echo "Omni for T3 Code ${{ steps.meta.outputs.version }}, built from ${GITHUB_SHA:0:7}."
+            echo
+            echo "Install: in VS Code, Extensions view, \"...\" menu, Install from VSIX..., or"
+            echo "\`code --install-extension ${{ steps.meta.outputs.name }}-${{ steps.meta.outputs.version }}.vsix\`."
+            echo
+            echo "Typecheck, build and tests passed on Windows."
+            echo
+            echo "**Native-undo gate waived:** $WAIVER"
+          } > release-notes.md
+          gh release create "${{ steps.meta.outputs.tag }}" \
+            "${{ steps.files.outputs.vsix }}" "${{ steps.files.outputs.vsix }}.sha256" \
+            --target "$GITHUB_SHA" \
+            --title "Omni for T3 Code ${{ steps.meta.outputs.version }}" \
+            --notes-file release-notes.md \
+            ${{ inputs.prerelease && '--prerelease' || '' }}
