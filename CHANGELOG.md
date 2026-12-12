@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.19 — Prerelease
+
+- Fixed a new No project chat failing to send with "Not a Git project" when started from an earlier No project chat. T3 gives each such chat its own folder without Git; that folder is now used as it is, and choosing a new worktree there explains that worktrees need Git.
+
 ## 0.3.18 — Prerelease
 
 - Fixed Conversations on paired machines never connecting ("could not establish a WebSocket connection"). The WebSocket used an `https:` base, so its key-bound (DPoP) proof was signed for `http:` and every paired server refused the upgrade. It now uses `wss:`.

@@ -338,6 +338,12 @@ export class WorktreeCoordinator {
   async requireCheckout(projectId: string, path: string, allowMissing = false) {
     if (!isAbsolute(path) || path.includes("\0")) throw new Error("Checkout must be an absolute path");
     const project = this.project(projectId);
+    if (!(await repositoryIdentity(project.workspaceRoot))) {
+      // Without Git, a checkout is simply an existing folder.
+      const folder = await stat(path).catch(() => null);
+      if (!folder?.isDirectory()) throw new Error("This chat's folder is no longer available.");
+      return { project, tree: { path: resolve(path), branch: "", root: resolve(path) === resolve(project.workspaceRoot), missing: false, locked: false } };
+    }
     const local = await listLocalWorktrees(project.workspaceRoot);
     let tree = local.find(w => resolve(w.path) === resolve(path));
     if (!tree && allowMissing) {
@@ -357,6 +363,13 @@ export class WorktreeCoordinator {
     const project = this.project(projectId);
     const choice = parseWorktreeChoice(raw);
     if (choice.type === "root") { await onCheckout(null, null); return { path: project.workspaceRoot, branch: "" }; }
+    // A project without Git, such as T3's No project folder, has no worktrees: a chat there keeps the folder it was given.
+    if (!(await repositoryIdentity(project.workspaceRoot))) {
+      if (choice.type !== "existing" || choice.runs?.length) throw new Error("Worktrees need a Git repository. This project's folder has no Git, so the chat runs in its folder.");
+      const { tree } = await this.requireCheckout(projectId, choice.path!);
+      await onCheckout(tree.root ? null : tree.path, null);
+      return { path: tree.path, branch: "" };
+    }
     if (choice.type === "existing") {
       const { tree } = await this.requireCheckout(projectId, choice.path!);
       // A T3 project may itself point to a linked checkout. Its actual Git main
