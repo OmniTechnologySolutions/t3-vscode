@@ -1752,7 +1752,8 @@ export class HostState {
           // Check before preparation so a pinned mismatch does not leave a failed setup attempt behind.
           const checkout = await this.worktrees.requireCheckout(thread.projectId, thread.worktreePath).catch(() => undefined);
           if (checkout && !checkout.tree.root) await this.reconcileThreadBranch(id, checkout.tree.branch || null);
-          await this.prepareThreadWorkspace(id, { type: "existing", path: thread.worktreePath });
+          const projectRoot = this.visibleProjects().find((project) => project.id === thread.projectId)?.workspaceRoot;
+          if (checkout || !projectRoot || await repositoryIdentity(projectRoot)) await this.prepareThreadWorkspace(id, { type: "existing", path: thread.worktreePath });
         }
         const instructions = local && thread.worktreePath ? await this.worktrees?.environmentInstructions(thread.projectId, thread.worktreePath) : undefined;
         const dispatchText = instructions ? `${text}\n\n<worktree_environment>\n${instructions}\n</worktree_environment>` : text;
