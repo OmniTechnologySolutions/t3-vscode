@@ -15,7 +15,7 @@ export async function verifyNativeEditorControls({ evidence, workbench, sidebar,
     await view.wait(`document.querySelector('.chat-heading strong').textContent === ${JSON.stringify(title)}`);
     await workbench.locator('.tab').filter({ hasText: title }).waitFor();
   };
-  await runCommand('T3 VSCode: Open New Chat in Editor Tab');
+  await runCommand('Omni for T3 Code: Open New Chat in Editor Tab');
   const first = await findWebview('panel');
   await first.wait('document.querySelector("textarea")');
   await chooseLiveTestModel(first);
@@ -25,7 +25,7 @@ export async function verifyNativeEditorControls({ evidence, workbench, sidebar,
 
   // The active group is now empty, while the last focused chat is still on the left.
   await runCommand('View: New Editor Group to the Right');
-  await runCommand('T3 VSCode: Open New Chat in Editor Tab');
+  await runCommand('Omni for T3 Code: Open New Chat in Editor Tab');
   const second = await findWebview('panel');
   await second.wait('document.querySelector("textarea")');
   await chooseLiveTestModel(second);
@@ -103,11 +103,11 @@ export async function verifyNativeEditorControls({ evidence, workbench, sidebar,
   taskEditor = await findWebview('task');
   await taskEditor.wait('document.querySelector(".scheduled-task-editor")');
   await setTaskField('Task name', taskTitle + ' draft');
-  await runCommand('T3 VSCode: Sessions');
+  await runCommand('Omni for T3 Code: Sessions');
   await sidebar.wait(`!document.querySelector('.scheduled-task-editor') && document.querySelector('#sessions-tab')?.getAttribute('aria-selected') === 'true'`);
   await recovered.evaluate(`[...document.querySelectorAll('.scheduled-task-open')].find(button=>button.textContent.includes(${JSON.stringify(taskTitle)})).click()`);
   await taskEditor.wait(`document.querySelector('[aria-label="Task name"]')?.value === ${JSON.stringify(taskTitle + ' draft')}`);
-  await runCommand('T3 VSCode: Account & Usage');
+  await runCommand('Omni for T3 Code: Account & Usage');
   await sidebar.wait(`!document.querySelector('.scheduled-task-editor') && document.querySelector('.account-usage')?.open`);
   assert.equal(await recovered.evaluate('document.querySelector("textarea").value'), draftBeforeClose);
   assert.equal(await recovered.evaluate('!!document.querySelector(".composer-attachment img")'), true);

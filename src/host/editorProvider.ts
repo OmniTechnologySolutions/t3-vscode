@@ -100,7 +100,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   }
 
   updateTitles(): void {
-    if (this.sidebar) this.sidebar.title = "T3 VSCode";
+    if (this.sidebar) this.sidebar.title = "Omni for T3 Code";
     for (const [id, panel] of this.panels) { const state = this.host.viewTitle(id, this.taskRequests.get(id)?.taskId);
       const resource = this.editorUris.get(id)?.toString();
       if (resource && !this.taskRequests.has(id) && state.activeThreadId && this.restoredSelections[resource] !== state.activeThreadId) {
@@ -198,7 +198,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   }
 
   private mountPanel(id: string, column: vscode.ViewColumn, transfer?: DraftTransfer, existing?: vscode.WebviewPanel): void {
-    const panel = existing ?? vscode.window.createWebviewPanel("t3Panel", "T3 VSCode", column, {
+    const panel = existing ?? vscode.window.createWebviewPanel("t3Panel", "Omni for T3 Code", column, {
       ...this.webviewOptions(),
       retainContextWhenHidden: true,
     });
@@ -257,7 +257,7 @@ export class T3WebviewProvider implements vscode.WebviewViewProvider, vscode.Cus
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="${csp}" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>T3 VSCode</title>
+  <title>Omni for T3 Code</title>
   <link rel="stylesheet" href="${mathCssUri}" />
 </head>
 <body data-surface="${surface}" data-mermaid-url="${visualsUri}">

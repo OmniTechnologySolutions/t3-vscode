@@ -34,7 +34,7 @@ export async function verifyNativeReferences({ home, evidence, workbench, sideba
   await workbench.keyboard.press('Control+Home');
   for (let index = 0; index < 7; index++) await workbench.keyboard.press('ArrowRight');
   for (let index = 0; index < 7; index++) await workbench.keyboard.press('Shift+ArrowRight');
-  await runCommand('T3 VSCode: Account & Usage'); await sidebar.wait('document.querySelector(".account-usage").open');
+  await runCommand('Omni for T3 Code: Account & Usage'); await sidebar.wait('document.querySelector(".account-usage").open');
   await selectFileLine(2);
   await workbench.keyboard.insertText('const second = 200; // unsaved');
   await workbench.keyboard.press('Home'); await workbench.keyboard.press('Shift+End');
@@ -46,7 +46,7 @@ export async function verifyNativeReferences({ home, evidence, workbench, sideba
   const title = await chat.evaluate('document.querySelector(".chat-heading strong").textContent');
   // Composer focus is restored on the next frame after reference insertion.
   await chat.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-  await runCommand('T3 VSCode: New Thread');
+  await runCommand('Omni for T3 Code: New Thread');
   const other = await findWebview('panel');
   await other.wait('document.querySelector("textarea[aria-label=Message]")');
   await setText(other, 'Independent second chat draft');

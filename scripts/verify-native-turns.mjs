@@ -13,7 +13,7 @@ export async function verifyNativeTurns({ home, evidence, workbench, panel, side
       await panel.evaluate('document.querySelector(".message-nav-latest")?.click()');
       await panel.wait(`[...document.querySelectorAll('.assistant-message')].some(node => node.textContent.includes(${JSON.stringify(marker)}) && !node.querySelector('.streaming-label')) && !document.querySelector('.stop-button')`, 150_000);
     };
-    await runCommand('T3 VSCode: Account & Usage');
+    await runCommand('Omni for T3 Code: Account & Usage');
     await sidebar.wait('document.querySelector(".account-usage").open');
     await setMessage("/"); await panel.wait('document.querySelector(".composer-suggestions [role=option]")');
     await workbench.screenshot({ path: join(evidence, "edh-slash-commands.png") });
@@ -50,7 +50,7 @@ export async function verifyNativeTurns({ home, evidence, workbench, panel, side
     await openSavedDiff(firstCheckpoint, "", "TURN-TWO");
     await workbench.screenshot({ path: join(evidence, "edh-earlier-turn-diff.png") });
     console.log("PASS: native saved-turn diff compares adjacent checkpoints; an earlier creation diff remains unchanged after the next turn edits the working file");
-    await runCommand('T3 VSCode: Open Chat in Editor Tab');
+    await runCommand('Omni for T3 Code: Open Chat in Editor Tab');
     await sendMessage("This is a Queue/Steer integration check in a disposable workspace. First use update_plan to record three steps: Start the integration check (completed), Wait for a follow-up (in_progress), Finish verification (pending). Then use your terminal tool to run sleep 20. Wait for that command to finish before responding. Include any follow-up marker in your final reply and mark all plan steps complete.");
     await panel.wait('document.querySelector(".tasks-section") && document.querySelector("textarea[aria-label=\\"Message\\"]").title.includes("Enter to queue")', 90_000);
     assert.equal(await panel.evaluate('document.querySelectorAll("select[aria-label=\\"Follow-up delivery\\"]").length'), 0);

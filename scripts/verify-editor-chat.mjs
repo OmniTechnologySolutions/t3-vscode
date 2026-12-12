@@ -11,7 +11,7 @@ export async function verifyEditorChat({ home, evidence, profile, workbench, sid
   assert.equal((await title.textContent()).trim().toLowerCase(), 't3 vscode');
   for (const mark of ['history', 'add', 'graph', 'link-external']) assert.equal(await workbench.locator(`.part.sidebar .composite.title .codicon-${mark}`).count(), 0);
   assert.ok(await workbench.locator('.part.sidebar .codicon-globe').count());
-  await runCommand('T3 VSCode: Account & Usage');
+  await runCommand('Omni for T3 Code: Account & Usage');
   await sidebar.wait('document.querySelector(".account-usage").open && document.querySelector(".account-usage time[datetime]")');
   await sidebar.evaluate(`document.querySelector('.account-usage [aria-label="Refresh usage"]').click()`);
   await sidebar.wait(`!document.querySelector('.account-usage [aria-label="Refresh usage"]').disabled`);
@@ -60,14 +60,14 @@ export async function verifyEditorChat({ home, evidence, profile, workbench, sid
   await panel.wait('getComputedStyle(document.body).backgroundColor !== "rgb(46, 52, 64)"');
   assert.ok(await workbench.locator('.statusbar-item .codicon-t3-vscode-codex').count());
   assert.equal(await workbench.locator('[id="t3-vscode.configureUsage"]').count(), 0);
-  await runCommand('T3 VSCode: Account & Usage');
+  await runCommand('Omni for T3 Code: Account & Usage');
   await sidebar.wait('document.querySelector(".account-usage").open');
   assert.equal(await sidebar.evaluate('document.querySelectorAll(".account-limit").length >= 3'), true);
   await sidebar.evaluate(`document.querySelector('.account-usage [aria-label="Status meters"]').click()`);
-  await workbench.locator('.quick-input-title').filter({ hasText: 'T3 VSCode: Configure Status Meters' }).waitFor();
+  await workbench.locator('.quick-input-title').filter({ hasText: 'Omni for T3 Code: Configure Status Meters' }).waitFor();
   await workbench.keyboard.press('Escape');
   // Settings sits in the view's title bar next to Open Web UI.
-  await runCommand('T3 VSCode: Settings');
+  await runCommand('Omni for T3 Code: Settings');
   await workbench.locator('.settings-editor').waitFor();
   const categories = await workbench.locator('.settings-toc-container').textContent();
   for (const category of ['Appearance', 'Reading', 'Usage', 'Connection']) assert.ok(categories.includes(category), `Missing native settings category: ${category}`);

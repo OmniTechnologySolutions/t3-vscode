@@ -206,7 +206,7 @@ try {
   browser = await chromium.connectOverCDP(origin);
   workbench = browser.contexts().flatMap((context) => context.pages()).find((page) => page.url().includes("workbench"));
   assert.ok(workbench);
-  await workbench.locator('.action-label[aria-label="T3 VSCode"]').first().click();
+  await workbench.locator('.action-label[aria-label="Omni for T3 Code"]').first().click();
   const sidebar = await findWebview("sidebar");
   if (setupOnly) {
     await sidebar.wait('document.querySelector(".server-setup")');

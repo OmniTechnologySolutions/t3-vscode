@@ -29,9 +29,9 @@ export function registerEnvironmentCommands(input: {
       const record = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Pairing with T3 environment…" },
         () => pairRemoteEnvironment(link.trim(), { deps: pairingDeps, ...(input.localEnvironmentId() ? { localEnvironmentId: input.localEnvironmentId()! } : {}) }));
       await catalog.upsert(record);
-      void vscode.window.showInformationMessage(`T3 VSCode: paired with ${record.label}. Its sessions for this repository appear in Sessions.`);
+      void vscode.window.showInformationMessage(`Omni for T3 Code: paired with ${record.label}. Its sessions for this repository appear in Sessions.`);
     } catch (cause) {
-      void vscode.window.showErrorMessage(`T3 VSCode: ${cause instanceof EnvironmentPairingError ? cause.message : "Pairing failed. Create a new link and try again."}`);
+      void vscode.window.showErrorMessage(`Omni for T3 Code: ${cause instanceof EnvironmentPairingError ? cause.message : "Pairing failed. Create a new link and try again."}`);
     }
   };
   const addMachine = async (value: unknown): Promise<void> => {
@@ -111,7 +111,7 @@ export function registerEnvironmentCommands(input: {
   client.onRemoteRevoked = (record) => {
     void catalog.removeIfToken(record.environmentId, record.accessToken).then(async (removed) => {
       if (!removed) return; // Already re-paired elsewhere.
-      const choice = await vscode.window.showWarningMessage(`T3 VSCode: ${record.label} revoked this computer's access and was removed.`, "Pair again");
+      const choice = await vscode.window.showWarningMessage(`Omni for T3 Code: ${record.label} revoked this computer's access and was removed.`, "Pair again");
       if (choice === "Pair again") await addEnvironment();
     }).catch(() => undefined);
   };

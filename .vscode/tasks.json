@@ -5,20 +5,20 @@
   },
   "tasks": [
     {
-      "label": "T3 VSCode: prepare Default profile copy",
+      "label": "Omni for T3 Code: prepare Default profile copy",
       "type": "process",
       "command": "node",
       "args": ["scripts/prepare-vscode-profile.mjs"],
       "problemMatcher": []
     },
     {
-      "label": "T3 VSCode: prepare development host",
-      "dependsOn": ["T3 VSCode: prepare Default profile copy", "T3 VSCode: build"],
+      "label": "Omni for T3 Code: prepare development host",
+      "dependsOn": ["Omni for T3 Code: prepare Default profile copy", "Omni for T3 Code: build"],
       "dependsOrder": "sequence",
       "problemMatcher": []
     },
     {
-      "label": "T3 VSCode: build",
+      "label": "Omni for T3 Code: build",
       "type": "process",
       "command": "pnpm",
       "args": ["run", "build"],
@@ -26,14 +26,14 @@
       "group": { "kind": "build", "isDefault": true }
     },
     {
-      "label": "T3 VSCode: typecheck",
+      "label": "Omni for T3 Code: typecheck",
       "type": "process",
       "command": "pnpm",
       "args": ["run", "typecheck"],
       "problemMatcher": "$tsc"
     },
     {
-      "label": "T3 VSCode: test",
+      "label": "Omni for T3 Code: test",
       "type": "process",
       "command": "pnpm",
       "args": ["run", "test"],
@@ -41,13 +41,13 @@
       "group": "test"
     },
     {
-      "label": "T3 VSCode: checks",
-      "dependsOn": ["T3 VSCode: typecheck", "T3 VSCode: test"],
+      "label": "Omni for T3 Code: checks",
+      "dependsOn": ["Omni for T3 Code: typecheck", "Omni for T3 Code: test"],
       "dependsOrder": "sequence",
       "problemMatcher": []
     },
     {
-      "label": "T3 VSCode: start isolated server",
+      "label": "Omni for T3 Code: start isolated server",
       "detail": "Start T3 explicitly with state outside the Git checkout so No project conversations are available; leave this terminal running while testing.",
       "type": "process",
       "command": "env",
@@ -66,24 +66,24 @@
       "presentation": { "reveal": "always", "panel": "dedicated" }
     },
     {
-      "label": "T3 VSCode: verify UI",
+      "label": "Omni for T3 Code: verify UI",
       "type": "process",
       "command": "node",
       "args": ["scripts/verify-ui.mjs"],
-      "dependsOn": "T3 VSCode: build",
+      "dependsOn": "Omni for T3 Code: build",
       "problemMatcher": []
     },
     {
-      "label": "T3 VSCode: verify independent tabs",
+      "label": "Omni for T3 Code: verify independent tabs",
       "detail": "Exercise workspace filtering and three built webviews with the real host/bridge and a test transport; no VS Code launch.",
       "type": "process",
       "command": "node",
       "args": ["--import", "tsx", "scripts/verify-views.ts"],
-      "dependsOn": "T3 VSCode: build",
+      "dependsOn": "Omni for T3 Code: build",
       "problemMatcher": []
     },
     {
-      "label": "T3 VSCode: verify isolated host",
+      "label": "Omni for T3 Code: verify isolated host",
       "detail": "Requires the isolated server task and an authenticated provider CLI; sends one real test message.",
       "type": "process",
       "command": "pnpm",

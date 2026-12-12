@@ -1,14 +1,16 @@
-# T3 VSCode
+# Omni for T3 Code
 
 A VS Code client for a separately running [T3 Code](https://github.com/pingdotgg/t3code) server: workspace sessions and agent chat in editor tabs, beside your code instead of in a browser. Colors follow your VS Code theme.
 
-Install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=hungtienhuang.t3-vscode); each version is also a [GitHub release](https://github.com/OmniTechnologySolutions/t3-vscode/releases) with its VSIX.
+It targets the Omni T3 Code server ([OmniTechSolutionsCA/t3code](https://github.com/OmniTechSolutionsCA/t3code)); some features, such as signing this computer out of a removed machine, need that server. Install it from a [GitHub release](https://github.com/OmniTechnologySolutions/t3-vscode/releases) VSIX.
+
+Omni for T3 Code is forked from T3 VSCode (`hungtienhuang.t3-vscode`). It uses its own extension ID, `omnitechsolutions.omni-t3`, so the two install side by side, and it does not share paired machines or credentials with the original.
 
 ## In the editor
 
 Captured from the extension in an isolated VS Code window with synthetic conversations.
 
-![T3 VSCode with workspace sessions, rendered cross-entropy equations and a comparison table](docs/screenshots/math-and-sessions.png)
+![Omni for T3 Code with workspace sessions, rendered cross-entropy equations and a comparison table](docs/screenshots/math-and-sessions.png)
 
 *Sessions beside the conversation. Equations, tables and code render in the editor tab.*
 
@@ -24,7 +26,7 @@ Captured from the extension in an isolated VS Code window with synthetic convers
 
 *Any model the server advertises, with its effort and permission mode.*
 
-![A Mermaid training pipeline and an interactive experiment comparison inside T3 VSCode](docs/screenshots/diagrams-and-graphics.png)
+![A Mermaid training pipeline and an interactive experiment comparison inside Omni for T3 Code](docs/screenshots/diagrams-and-graphics.png)
 
 *Mermaid diagrams and T3 HTML graphics render in the transcript.*
 
@@ -32,7 +34,7 @@ Captured from the extension in an isolated VS Code window with synthetic convers
 
 *Scheduled tasks get their own model, effort and schedule.*
 
-![Selecting assistant text and commenting on a quote in T3 VSCode's light theme](docs/screenshots/quotes-and-code.png)
+![Selecting assistant text and commenting on a quote in Omni for T3 Code's light theme](docs/screenshots/quotes-and-code.png)
 
 *Quote a passage and comment on it; the reference lands at your prompt cursor.*
 
@@ -54,14 +56,14 @@ T3 Code and its providers are separate applications you install and run yourself
 
 1. Install the T3 Code CLI — [installation guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md).
 2. Run `t3`, then connect a provider under **Settings → Providers**.
-3. In VS Code, open the **T3 VSCode** view and choose **Retry connection**.
+3. In VS Code, open the **Omni for T3 Code** view and choose **Retry connection**.
 
 Pairing with the local server is automatic. Running T3 as a [background service](https://github.com/pingdotgg/t3code/blob/main/docs/user/background-service.md) is optional; if connection fails, **Connection details** names the failed stage.
 
 ## Scope and limitations
 
 - Alpha. Linux is the first verified platform.
-- Other machines can be added by pairing link (**T3 VSCode: Add Environment from Pairing Link**). Their sessions for the same repository appear in Sessions; starting sessions, checkout actions, saved-turn diffs and file restore are not yet available there. See the [user guide](docs/user-guide.md#other-machines).
+- Other machines can be added by pairing link (**Omni for T3 Code: Add Environment from Pairing Link**). Their sessions for the same repository appear in Sessions; starting sessions, checkout actions, saved-turn diffs and file restore are not yet available there. See the [user guide](docs/user-guide.md#other-machines).
 - Specialized tool previews and interactive checkpoint restore remain later work; rendering is not full web-app parity.
 - No embedded terminal, and moving a chat between windows is unverified.
 
