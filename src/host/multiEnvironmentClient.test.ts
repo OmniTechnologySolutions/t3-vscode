@@ -286,7 +286,8 @@ test("A closed remote retries with exponential backoff", async () => {
   await until(() => failing[1]!.connects === 1, "second retry");
   const secondDelay = Date.now() - closedAt;
   assert.ok(firstDelay >= 20, `first retry waited ${firstDelay}ms`);
-  assert.ok(secondDelay - firstDelay >= 40, `second retry waited only ${secondDelay - firstDelay}ms after the first (expected ~50)`);
+  // Measured from the close: the first retry's time is polled, so the gap between the two can look short on coarse (Windows) timers.
+  assert.ok(secondDelay >= 70, `second retry came ${secondDelay}ms after the close (expected 25 + 50)`);
   assert.equal(r.multi.remoteStatuses()[0]!.error, "offline");
   await until(() => recovered.connects === 1 && r.multi.remoteStatuses()[0]!.state === "connected", "recovery");
   assert.equal(r.multi.remoteStatuses()[0]!.error, undefined);
