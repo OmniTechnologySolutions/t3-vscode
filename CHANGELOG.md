@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.18 — Prerelease
+
+- Fixed Conversations on paired machines never connecting ("could not establish a WebSocket connection"). The WebSocket used an `https:` base, so its key-bound (DPoP) proof was signed for `http:` and every paired server refused the upgrade. It now uses `wss:`.
+
 ## 0.3.17 — Prerelease
 
 - Renamed to Omni for T3 Code (extension ID `omnitechsolutions.omni-t3`). Pair machines again after installing; credentials from the old ID do not carry over.
