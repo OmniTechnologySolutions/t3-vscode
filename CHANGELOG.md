@@ -6,7 +6,7 @@
 - Bundled T3 Code client packages now come only from the `OmniTechSolutionsCA/t3code` fork. Linked machines are added automatically, and removing one signs this computer out there.
 - Every project and session on a paired machine is listed whatever folder is open (`t3-vscode.pairedMachineProjects`), and the machine picker always offers paired machines.
 - New `t3-vscode.defaultMachine` starts new sessions on a paired machine, so they appear in T3 Code there.
-- Fixes for Windows paths, line endings and `pnpm` packaging.
+- Fixes for Windows paths, line endings and `pnpm` packaging. Saving checkout preparation and settings files retries when Windows briefly locks the file.
 
 ## 0.3.16 — Prerelease
 

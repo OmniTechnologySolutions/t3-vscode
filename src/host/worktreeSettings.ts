@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { replaceFile } from "./replaceFile.js";
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -137,7 +138,7 @@ export class WorktreeSettingsStore {
     const temporary = `${file}.${randomUUID()}.tmp`;
     // Default policies are omitted so earlier builds, which accept only copyEnv, can still read the file.
     const stored = { copyEnv: local.copyEnv, ...(local.branchPolicy !== 'follow' ? { branchPolicy: local.branchPolicy } : {}), ...(Object.keys(local.sessions).length ? { sessions: local.sessions } : {}) };
-    try { await writeFile(temporary, JSON.stringify(stored), { mode: 0o600, flag: 'wx' }); await rename(temporary, file); }
+    try { await writeFile(temporary, JSON.stringify(stored), { mode: 0o600, flag: 'wx' }); await replaceFile(temporary, file); }
     finally { await rm(temporary, { force: true }); }
   }
   /** Serializes read-modify-write cycles of one local file within this extension host. */

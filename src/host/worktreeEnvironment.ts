@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { replaceFile } from "./replaceFile.js";
 import { constants } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
@@ -224,7 +225,7 @@ export class WorktreeEnvironmentManager {
     const temporary = `${file}.${randomUUID()}.tmp`;
     try {
       await fs.writeFile(temporary, JSON.stringify(value), { mode: 0o600, flag: "wx" });
-      await fs.rename(temporary, file);
+      await replaceFile(temporary, file);
     } finally { await fs.rm(temporary, { force: true }); }
   }
 

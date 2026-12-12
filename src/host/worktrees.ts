@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { replaceFile } from "./replaceFile.js";
 import { realpathSync } from "node:fs";
 import { checkoutForWorkingDirectory } from "../shared/worktreeGroups.js";
 import { execFile } from "node:child_process";
@@ -282,7 +283,7 @@ export class WorktreeCoordinator {
     const operation = this.persistence.catch(() => {}).then(async () => {
       await mkdir(this.attemptsDirectory(service), { recursive: true, mode: 0o700 });
       const temporary = `${file}.${randomUUID()}.tmp`;
-      try { await writeFile(temporary, payload, { mode: 0o600, flag: "wx" }); await rename(temporary, file); }
+      try { await writeFile(temporary, payload, { mode: 0o600, flag: "wx" }); await replaceFile(temporary, file); }
       finally { await rm(temporary, { force: true }); }
     });
     this.persistence = operation;
