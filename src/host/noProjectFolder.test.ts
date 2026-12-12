@@ -12,7 +12,6 @@ import { FakeTransport, credentials, server } from "./testing/fakeTransport";
 /** An empty window with worktree support, whose server's No project folder already has one chat in its own folder. */
 async function fixture(t: { after(action: () => Promise<void> | void): void }) {
   const home = await mkdtemp(join(await realpath(tmpdir()), "t3-no-project-"));
-  t.after(() => rm(home, { recursive: true, force: true }));
   const scratch = join(home, "scratch"), chatFolder = join(scratch, "chat-1");
   await mkdir(chatFolder, { recursive: true });
   const client = new FakeTransport();
@@ -22,7 +21,9 @@ async function fixture(t: { after(action: () => Promise<void> | void): void }) {
     threads: [{ ...v2ThreadShell, id: ThreadId.make("earlier"), projectId: scratchProject, worktreePath: chatFolder, branch: null }] };
   const host = new HostState({ home, credentials, discover: async () => ({ ok: true, server }), reconnectDelayMs: 0,
     pickProject: async () => ({ noProject: true }), worktreeStorageRoot: join(home, "storage") }, client);
-  await host.start(); t.after(() => host.dispose());
+  // Close the host before removing its folders: Windows refuses to remove a folder still in use.
+  t.after(async () => { await host.dispose(); await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  await host.start();
   return { host, client, chatFolder };
 }
 
