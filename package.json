@@ -2,7 +2,7 @@
   "name": "omni-t3",
   "displayName": "Omni for T3 Code",
   "description": "Alpha client for Omni T3 Code servers: workspace sessions, editor chat, rich messages and account usage.",
-  "version": "0.3.16",
+  "version": "0.3.17",
   "publisher": "omnitechsolutions",
   "repository": {
     "type": "git",
@@ -449,6 +449,28 @@
             "default": true,
             "scope": "application",
             "description": "Add machines that this T3 server's linked environments reach, using the pairing the server gives for each link; links the server refuses are skipped. A machine removed from VS Code, or one that revoked this computer, stays out until you pair it again.",
+            "order": 2
+          }
+        }
+      },
+      {
+        "title": "Paired machines",
+        "order": 7,
+        "properties": {
+          "t3-vscode.pairedMachineProjects": {
+            "type": "string",
+            "enum": ["all", "matchingWorkspace"],
+            "enumDescriptions": ["Show every project and session on each paired machine.", "Show a paired machine's project only when an open folder has the same Git remote."],
+            "default": "all",
+            "scope": "window",
+            "description": "Which projects from paired machines appear in the sidebar and the machine picker. Projects on this computer always follow the open folder.",
+            "order": 1
+          },
+          "t3-vscode.defaultMachine": {
+            "type": "string",
+            "default": "",
+            "scope": "window",
+            "markdownDescription": "Label or environment ID of a paired machine that new sessions start on, such as `Mac`. Leave empty to start on this computer. Choosing a machine above the message box overrides it for that session.",
             "order": 2
           }
         }

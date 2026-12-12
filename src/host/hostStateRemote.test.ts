@@ -93,7 +93,7 @@ class RemoteTransport extends FakeTransport {
 }
 
 interface Fixture { host: HostState; client: RemoteTransport; repo: string; cleanup(): Promise<void> }
-async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string; origin?: string | null; withWorktrees?: boolean } = {}): Promise<Fixture> {
+async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string; origin?: string | null; withWorktrees?: boolean; pairedMachineProjects?: string; defaultMachine?: string; workspaceRoots?: (repo: string) => string[] } = {}): Promise<Fixture> {
   const base = await mkdtemp(join(tmpdir(), "t3-remote-host-"));
   const root = await realpath(base), repo = join(root, "repo");
   await mkdir(repo);
@@ -122,7 +122,9 @@ async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string
   client.threadOwners.set("remote-thread", REMOTE); client.threadOwners.set("other-thread", REMOTE_OTHER);
   client.statuses = [{ ...REMOTE, httpBaseUrl: "https://studio.example", enabled: true, state: "connected", expiresAt: null }];
   const host = new HostState({ home: "/tmp/fake-t3-remote-test", credentials, discover: async () => ({ ok: true, server }), reconnectDelayMs: 0,
-    workspaceRoots: () => [repo], workspaceRoot: () => repo,
+    workspaceRoots: () => options.workspaceRoots?.(repo) ?? [repo], workspaceRoot: () => options.workspaceRoots?.(repo)[0] ?? repo,
+    // Most tests here cover Git-remote matching, so they keep the narrower setting unless they name one.
+    pairedMachineProjects: () => options.pairedMachineProjects ?? "matchingWorkspace", defaultMachine: () => options.defaultMachine,
     ...(options.withWorktrees ? { worktreeStorageRoot: join(root, "worktree-storage") } : {}) }, client);
   await host.start();
   return { host, client, repo, cleanup: async () => {
@@ -142,6 +144,44 @@ test("Remote projects are visible only when a window folder's Git remote matches
   assert.equal(state.projects.find((p) => p.id === "local-project")!.environmentLabel, undefined);
   assert.equal(state.threads.find((th) => th.id === "remote-thread")!.environmentLabel, "Studio Mac");
   assert.equal("environmentLabel" in state.threads.find((th) => th.id === "local-thread")!, false);
+});
+
+test("With pairedMachineProjects all, every paired-machine project and session is listed whatever the open folder", async (t) => {
+  const f = await fixture({ origin: "https://github.com/someone/else.git", pairedMachineProjects: "all" }); t.after(f.cleanup);
+  const state = f.host.snapshot();
+  assert.deepEqual(state.projects.map((p) => p.id).sort(), ["local-project", "remote-match", "remote-other"]);
+  assert.deepEqual(state.threads.map((th) => th.id).sort(), ["local-thread", "other-thread", "remote-thread"]);
+  assert.deepEqual(state.draft.machines?.map((machine) => machine.label), ["Audit", "Studio Mac"], "the picker offers the machine without a matching folder");
+  assert.equal(state.draft.environmentId, undefined, "without a default machine new sessions start here");
+});
+
+test("An unknown pairedMachineProjects value lists every project, like the default", async (t) => {
+  const f = await fixture({ origin: null, pairedMachineProjects: "bogus" }); t.after(f.cleanup);
+  assert.ok(f.host.snapshot().projects.some((p) => p.id === "remote-other"));
+});
+
+test("defaultMachine starts new sessions on that machine, in its copy of this folder's repository", async (t) => {
+  const f = await fixture({ pairedMachineProjects: "all", defaultMachine: "studio mac" }); t.after(f.cleanup);
+  const draft = f.host.snapshot().draft;
+  assert.deepEqual([draft.environmentId, draft.projectId], ["studio", "remote-match"]);
+  await f.host.sendMessage("Hello Mac");
+  assert.deepEqual([f.client.launches[0]?.environmentId, f.client.launches[0]?.input.projectId], ["studio", "remote-match"]);
+});
+
+test("defaultMachine matches the environment ID and falls back to the machine's first project without a matching folder", async (t) => {
+  const f = await fixture({ origin: "https://github.com/someone/else.git", pairedMachineProjects: "all", defaultMachine: "STUDIO" }); t.after(f.cleanup);
+  assert.equal(f.host.snapshot().draft.environmentId, "studio");
+  assert.ok(f.host.snapshot().draft.projectId);
+});
+
+test("Choosing this computer overrides defaultMachine for that view; an unknown default is ignored", async (t) => {
+  const f = await fixture({ pairedMachineProjects: "all", defaultMachine: "Studio Mac" }); t.after(f.cleanup);
+  await f.host.chooseMachine("audit");
+  assert.equal(f.host.snapshot().draft.environmentId, undefined);
+  await f.host.chooseMachine("studio");
+  assert.equal(f.host.snapshot().draft.environmentId, "studio");
+  const g = await fixture({ pairedMachineProjects: "all", defaultMachine: "Nowhere" }); t.after(g.cleanup);
+  assert.equal(g.host.snapshot().draft.environmentId, undefined);
 });
 
 test("Matching ignores case and URL form of the origin remote", async (t) => {
