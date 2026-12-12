@@ -1,11 +1,37 @@
 /** Typed fixture turns exercise display grouping without contacting a provider. */
 import assert from "node:assert/strict";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import { MessageId, TurnItemId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import type { HostState } from "../src/host/hostState.js";
 import type { FakeTransport } from "../src/host/testing/fakeTransport.js";
 import { activityFixture } from "../src/host/testing/activityFixture.js";
+
+/** Gaps in CSS pixels, from an element's box to the content edges of its nearest container matching `selector` (or its parent). Measured instead of read from computed `justify-content`: a footer that shrink-wraps to its content shows its alignment through its container, and Chromium reports end alignment as "flow-end" on the Linux CI runner and "flex-end" on macOS. */
+async function gapsWithin(element: Locator, selector: string): Promise<{ start: number; end: number }> {
+  return element.evaluate((node, containerSelector) => {
+    const container = node.closest(containerSelector) ?? node.parentElement!;
+    const style = getComputedStyle(container);
+    const box = container.getBoundingClientRect();
+    const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+    const right = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+    const rect = node.getBoundingClientRect();
+    return { start: rect.left - left, end: right - rect.right };
+  }, selector);
+}
+
+/** Gaps in CSS pixels from a row's content box to its first and last rendered children, for alignment of items inside a full-width row. */
+async function rowGaps(row: Locator): Promise<{ start: number; end: number }> {
+  return row.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const box = node.getBoundingClientRect();
+    const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+    const right = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+    const items = [...node.children].map((child) => child.getBoundingClientRect()).filter((rect) => rect.width > 0);
+    if (items.length === 0) throw new Error("Row has no rendered children");
+    return { start: items[0]!.left - left, end: right - items[items.length - 1]!.right };
+  });
+}
 
 export async function verifyResponseLayout(page: Page, host: HostState, client: FakeTransport, evidence: string) {
   const id = await host.newThread(undefined, "tab-two");
@@ -39,7 +65,9 @@ export async function verifyResponseLayout(page: Page, host: HostState, client: 
   assert.equal(await page.locator('.assistant-message .message-part-actions .copy-button').count(), 1, 'The early answer remains independently copyable');
   for (const footer of await page.locator('.response-actions:has(time)').all()) {
     const user = await footer.evaluate(node => !!node.closest('.user-message'));
-    assert.equal(await footer.evaluate(node => getComputedStyle(node).justifyContent), user ? 'flex-end' : 'flex-start');
+    // User footers end at the right edge of their message; assistant footers start at the left edge of their row.
+    const gaps = await gapsWithin(footer, user ? '.user-message' : '.timeline-row');
+    assert.ok(Math.abs(user ? gaps.end : gaps.start) <= 1, user ? 'A user footer sits at the right edge' : 'An assistant footer sits at the left edge');
     assert.equal(await footer.evaluate(node => node.firstElementChild?.tagName), user ? 'TIME' : 'BUTTON');
     assert.equal(await footer.locator('time').getAttribute('datetime'), DateTime.formatIso(startedAt));
   }
@@ -114,7 +142,7 @@ export async function verifyResponseLayout(page: Page, host: HostState, client: 
   await page.getByText('Second part.', { exact: true }).waitFor();
   assert.equal(await page.locator('.response-end').count(), 1);
   assert.equal(await page.locator('.assistant-message .message-part-actions .copy-button').count(), 1);
-  assert.equal(await page.locator('.assistant-message .message-part-actions').evaluate(node => getComputedStyle(node).justifyContent), 'flex-end');
+  assert.ok(Math.abs((await rowGaps(page.locator('.assistant-message .message-part-actions'))).end) <= 1, 'Split answer actions sit at the right edge');
   assert.equal(await page.locator('.assistant-message .message-timestamp, .response-end .message-timestamp').count(), 1, 'A settled split answer with an empty checkpoint has one timestamped response footer');
   assert.equal(await page.getByRole('button', { name: 'Fork from this response' }).count(), 1);
   await page.screenshot({ path: `${evidence}/split-response.png` });
