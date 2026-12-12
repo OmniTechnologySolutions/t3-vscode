@@ -231,6 +231,19 @@ If you later use "Apply files" to merge a subagent's worktree changes into this 
 
 Right-click selected assistant or user message text for **Copy as plain text**, **Copy as Markdown** or **Quote**. Quote opens the optional-comment editor; there is no floating selection button. After clicking elsewhere, right-click the same source again to recover that passage. A new selection replaces the saved passage; switching sessions clears it. Equations keep their own context menu.
 
+### Reviewing agent changes
+
+For a conversation on this computer, every file a response changes is pending review until you accept or reject it. An **Agent Changes** view appears in the Omni sidebar while anything is pending. It lists each conversation with its changed files and their added and removed lines. The status bar shows "Agent changes: N files"; click it to open the view.
+
+- **Click a file** to open VS Code's diff editor. The left side is the reviewed copy and the right side is the real file, so VS Code's arrows between the sides revert one change at a time, and you can type straight into the file.
+- **Accept** (✓) marks a file reviewed. The file is not changed, and later responses are compared with what you accepted.
+- **Reject** (↺) puts the file back to the reviewed copy. A file the agent created is deleted, and one it deleted comes back. If you also edited the file after the agent, Omni asks first and can save your version beside it as `<path>.yours`. Rejecting waits until no response is running in that checkout, and an unsaved editor for the file must be saved or reverted first.
+- **Accept all** and **Reject all** act on a whole conversation from its row, or on every conversation from the view's title bar. Accept and Reject also appear in the diff editor's title bar.
+
+Changes from several responses add up into one review. Only files the agent changed are listed, never your own edits to other files. A file you put back by hand leaves the list. Review starts with the first response that finishes while the conversation is open in VS Code; earlier responses are not listed. Responses with no saved start snapshot (queued, steered, or started outside VS Code) are skipped, as for response diffs. **Restore files to this point** ends the conversation's review. Conversations on paired machines are not reviewed here, because their files are on that machine. Binary files are accepted or rejected as a whole.
+
+Set `t3-vscode.agentReview.openDiffOnTurnEnd` to open the first pending file's diff when a response finishes.
+
 ### Edit from here and restoring files
 
 A user message with a ready checkpoint shows **Edit from here** and **Restore files to this point** below it. **Edit from here** is conversation-only: confirming rewinds the chat to just before that message and returns its text to the composer draft (not its attachments or inline references); nothing on disk changes. It needs a rollback-capable provider and no response currently running, and leaves a dimmed "N messages rewound" row at the end of the transcript until a later turn completes or you dismiss it — that row keeps its own **Restore files to this point** link.

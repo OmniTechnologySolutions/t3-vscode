@@ -36,6 +36,7 @@ import {
   type OrchestrationV2TurnItem, type OrchestrationV2ThreadShell, type OrchestrationV2Checkpoint, type ServerConfig, type AssetResource, type AttachmentCreateUploadUrlInput, type OrchestrationV2ArchivedShellSnapshot,
 } from "@t3tools/contracts";
 import { restoreAttribution, restoreDryRun, restoreExecute, execGit, nodeIo } from "./checkpointRestore.js";
+import { clearReview } from "./agentReview.js";
 import * as ShellState from "@t3tools/client-runtime/state/shell";
 import { availableScratchWorkspaceRoot, getAddProjectInitialQuery, getCloneDestinationPath, getCloneDirectoryName } from "@t3tools/client-runtime/operations/projects";
 import { cloneUrlForProtocol, cloneUrlProtocol, isDefaultCopiedFile, type CloneProtocol } from "../shared/cloneUrl.js";
@@ -104,6 +105,10 @@ export type HostTransport = Pick<T3Client, "pullRequestRequest" | "listScheduled
     deleteAttachment(attachmentId: string, environmentId?: string): Promise<void> }
   & Partial<Pick<MultiEnvironmentClient, "threadEnvironment" | "projectEnvironment" | "configForThread" | "remoteStatuses" | "configForEnvironment" | "environmentCalls" | "cloneAccess">>;
 export interface HostStateOptions {
+  /** Every update to a subscribed local conversation's projection; drives the review of agent changes. */
+  readonly onLocalThreadProjection?: (projection: OrchestrationV2ThreadProjection) => void;
+  /** "Restore files to this point" rewrote a conversation's checkout, so its review of agent changes ended. */
+  readonly onReviewCleared?: (threadId: string) => void;
   readonly worktreeStorageRoot?: string;
   /** Where "Restore files to this point" saves kept files' pre-restore bytes, before re-applying them. */
   readonly restoreStorageRoot?: string;
@@ -1552,6 +1557,9 @@ export class HostState {
     if (state.projection) for (const job of this.sessionSearches.values()) {
       if (job.threadId === state.projection.thread.id) job.refresh(state.projection.visibleTurnItems);
     }
+    if (state.projection && !this.remoteThread(state.projection.thread.id)) {
+      try { this.options.onLocalThreadProjection?.(state.projection); } catch { /* reviewing changes must never break the conversation */ }
+    }
     this.scheduleEmit();
   }
   newThread(projectId?: string, viewId = SIDEBAR_VIEW_ID): Promise<string> { return this.enqueue(() => this.createThread(projectId, viewId)); }
@@ -2710,6 +2718,8 @@ export class HostState {
       const keepUntracked = attribution.filter((file) => file.you?.untracked && keepSet.has(file.path)).map((file) => file.path);
       const storageDir = join(this.options.restoreStorageRoot ?? join(tmpdir(), "t3-restore"), id, Date.now().toString(36));
       const files = await restoreExecute(execGit, nodeIo, { cwd: scope.cwd, checkpointRef: target.checkpoint.ref, latestRef: latest.ref, keepTracked, keepUntracked, storageDir });
+      await clearReview(execGit, scope.cwd, sourceThreadId).catch(() => undefined);
+      this.options.onReviewCleared?.(sourceThreadId);
       const result: RestoreResult = { ...(target.turnNumber !== undefined ? { turnNumber: target.turnNumber } : {}),
         keptCount: keepTracked.length + keepUntracked.length, totalFiles: attribution.length, files, restoredAt: new Date().toISOString(), skippedStash: true };
       this.restoreResults.set(id, result);
@@ -2973,6 +2983,16 @@ export class HostState {
         await this.client.dispatch({ ...command, type: "queued-run.reorder", runId: entry.run.id, beforeRunId });
       } else throw new Error("Unknown queue action.");
     });
+  }
+  /** Whether a local conversation using `cwd` has a response running, so its files must not be changed under it. */
+  checkoutBusy(cwd: string): boolean {
+    return this.visibleThreads().some((thread) => thread.activeRunId && !this.remoteThread(thread.id) && this.workspaceForThread(thread.id) === cwd);
+  }
+  /** The latest ready checkpoint of a local conversation's checkout: the agent's last saved state. */
+  async latestCheckpointRef(threadId: string, cwd: string): Promise<string | null> {
+    const projection = this.threads.get(threadId)?.projection ?? await this.client.getThreadProjection(threadId).catch(() => null);
+    const scope = projection?.checkpointScopes.find((entry) => entry.cwd === cwd);
+    return projection && scope ? this.latestReadyCheckpoint(projection, scope.id)?.ref ?? null : null;
   }
   async prepareTurnDiff(id: string, sourceId: string, itemId: string, viewId = SIDEBAR_VIEW_ID): Promise<TurnDiff> {
     this.requireView(viewId); this.requireThread(id); this.requireThread(sourceId); this.assertLocalThread(sourceId, "Saved turn diffs");

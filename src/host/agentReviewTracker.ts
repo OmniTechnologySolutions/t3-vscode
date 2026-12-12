@@ -22,9 +22,9 @@ export class AgentReviewTracker {
 
   private readonly port: AgentReviewPort;
   private readonly git: GitRunner;
-  private readonly onChange: () => void;
+  private readonly onChange: (recordedThreadId?: string) => void;
   private readonly onError: (error: unknown) => void;
-  constructor(port: AgentReviewPort, git: GitRunner, onChange: () => void, onError: (error: unknown) => void = () => undefined) {
+  constructor(port: AgentReviewPort, git: GitRunner, onChange: (recordedThreadId?: string) => void, onError: (error: unknown) => void = () => undefined) {
     this.port = port; this.git = git; this.onChange = onChange; this.onError = onError;
   }
 
@@ -74,6 +74,6 @@ export class AgentReviewTracker {
     if (!paths.length) return;
     await recordTurn(this.git, { cwd: range.cwd, threadId, baseRef, paths });
     this.tracked.set(threadId, { threadId, cwd: range.cwd, title: projection.thread.title });
-    this.onChange();
+    this.onChange(threadId);
   }
 }
