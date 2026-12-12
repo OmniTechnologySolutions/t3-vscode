@@ -173,6 +173,7 @@ export class AgentReviewView implements vscode.TreeDataProvider<Node>, vscode.Te
     const dirty = await this.unsaved(targets);
     if (dirty.length) { await vscode.window.showWarningMessage(`Save ${dirty.join(", ")} first, so what you accept is what is on disk.`); return; }
     for (const { review, files } of targets) await acceptPaths(execGit, review.cwd, review.threadId, files.map((file) => file.path));
+    await this.closeDiffs(targets);
     await this.refresh();
   }
 
@@ -207,8 +208,19 @@ export class AgentReviewView implements vscode.TreeDataProvider<Node>, vscode.Te
       const results = await rejectPaths(execGit, io, { cwd: review.cwd, threadId: review.threadId, paths: files.map((file) => file.path), keepYours: keep });
       kept.push(...results.flatMap((result) => result.yoursPath ? [result.yoursPath] : []));
     }
+    await this.closeDiffs(targets);
     await this.refresh();
     if (kept.length) void vscode.window.showInformationMessage(`Your versions are saved beside the files: ${kept.join(", ")}.`);
+  }
+
+  /** A reviewed file's open diff would compare against an out-of-date copy, so it closes. */
+  private async closeDiffs(targets: ReadonlyArray<{ review: TrackedReview; files: PendingFile[] }>): Promise<void> {
+    const done = new Set(targets.flatMap(({ review, files }) => files.map((file) => `${review.threadId}\0${file.path}`)));
+    const tabs = vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter((tab) => {
+      if (!(tab.input instanceof vscode.TabInputTextDiff) || tab.input.original.scheme !== SCHEME) return false;
+      return done.has(`${new URLSearchParams(tab.input.original.query).get("thread")}\0${tab.input.original.path.slice(1)}`);
+    });
+    if (tabs.length) await vscode.window.tabGroups.close(tabs, true);
   }
 
   private async run(action: () => Promise<void>): Promise<void> {

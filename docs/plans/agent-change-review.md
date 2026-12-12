@@ -34,7 +34,7 @@ Out of scope: conversations on paired machines (their files are not on this comp
    - A user-guide section, "Reviewing agent changes".
    - A `feature-history.md` Unreleased entry.
    - A CHANGELOG entry when released.
-8. **UI check:** extend a `verify-*` script so it runs a turn that edits a file, sees the view and count, rejects one file, and accepts the other.
+8. **UI check:** `scripts/verify-agent-review.mjs` drives real VS Code on an invisible display (in CI too) with a synthetic turn: view and count, diff, Accept, Reject for created, deleted and user-edited files.
 
 ## Risks
 
