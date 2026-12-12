@@ -443,7 +443,7 @@ try {
   assert.equal(updatedReference.label, "❝1 Updated comment"); assert.equal(updatedReference.contextId, quoteReference.contextId);
   assert.equal(updatedText.slice(0, updatedReference.start), "Before "); assert.equal(updatedText.slice(updatedReference.end), " after.");
   await second.waitForFunction(cursor => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === cursor, updatedReference.end);
-  await quoteInput.focus(); await quoteInput.press("Control+End");
+  await quoteInput.focus(); await quoteInput.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
   registry.postWhenReady("tab-two", Events.insertReference, { draftKey: "second", reference: { type: "file", uri: "file:///tmp/t3-vscode/example.ts", path: "/tmp/t3-vscode/example.ts", label: "example.ts", range: { start: { line: 5, column: 3 }, end: { line: 8, column: 1 } }, text: "unsaved selected text" } });
   await second.getByRole("button", { name: "@example.ts:5-7", exact: true }).waitFor();
   assert.equal(await quoteInput.inputValue(), updatedText + " @example.ts:5-7 ");
@@ -754,8 +754,7 @@ try {
   // The folded chevron and title sit where a native view pane draws its twistie and title.
   const summaryBox = await accountSidebar.locator(".account-usage > summary").boundingBox(), titleBox = await accountSidebar.locator(".account-usage > summary > strong").boundingBox();
   assert.ok(summaryBox && titleBox && titleBox.x - summaryBox.x === 20, `Account & Usage title inset ${titleBox && summaryBox ? titleBox.x - summaryBox.x : "?"}px`);
-  const environmentsBox = await accountSidebar.locator(".environments > summary").boundingBox(), environmentsTitle = await accountSidebar.locator(".environments > summary > strong").boundingBox();
-  assert.ok(environmentsBox && environmentsTitle && environmentsTitle.x - environmentsBox.x === 20, `Environments title inset ${environmentsTitle && environmentsBox ? environmentsTitle.x - environmentsBox.x : "?"}px`);
+  await accountSidebar.locator("#machines-tab .env-dot").waitFor();
   await accountSidebar.getByText("61% left", { exact: true }).waitFor();
   await accountSidebar.screenshot({ path: `${evidence}/usage-hub-pooled.png` });
   await accountSidebar.getByRole("combobox", { name: "Multiple accounts" }).selectOption("perAccount");

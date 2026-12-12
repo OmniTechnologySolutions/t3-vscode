@@ -37,13 +37,13 @@ export async function verifyComposerClipboard(page: Page, other: Page, client: F
   assert.ok(original); assert.match(source, /^Look !\[shot\.png\]\(t3-context:\/\/v1\/image\/image_[a-z0-9_-]+\) here\.$/);
 
   // Text and image together: HTML carries both, plain text is readable, no bitmap.
-  await select(page, 0, source.length); await page.keyboard.press("Control+c");
+  await select(page, 0, source.length); await page.keyboard.press("ControlOrMeta+c");
   const mixed = await clipboard(page);
   assert.equal(mixed["text/plain"], "Look shot.png here.");
   assert.ok(mixed["text/html"]!.includes("<img") && mixed["text/html"]!.includes("data:image/png;base64,") && !mixed["text/html"]!.includes("t3-context://"), mixed["text/html"]);
   assert.equal(mixed["image/png"], undefined);
   await other.bringToFront(); await message(other).fill("Start | end"); await select(other, 6, 6);
-  await other.keyboard.press("Control+v");
+  await other.keyboard.press("ControlOrMeta+v");
   await other.waitForFunction(() => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement).value.includes("t3-context://"));
   await settled(other, 1);
   const pasted = await message(other).inputValue(), [moved] = await read(other);
@@ -55,26 +55,26 @@ export async function verifyComposerClipboard(page: Page, other: Page, client: F
 
   // Only the image selected: the bitmap goes out as well, and a paste still recreates the reference.
   const at = source.indexOf("!["), end = source.indexOf(")", at) + 1;
-  await page.bringToFront(); await select(page, at, end); await page.keyboard.press("Control+c");
+  await page.bringToFront(); await select(page, at, end); await page.keyboard.press("ControlOrMeta+c");
   // The bitmap arrives through the async clipboard API, a moment after the synchronous formats.
   let single = await clipboard(page);
   for (let attempt = 0; attempt < 30 && !single["image/png"]; attempt++) { await page.waitForTimeout(100); single = await clipboard(page); }
   assert.equal(single["text/plain"], "shot.png"); assert.ok(Number(single["image/png"]) > 0); assert.ok(single["text/html"]!.includes("<img"));
-  await other.bringToFront(); await message(other).focus(); await other.keyboard.press("Control+v");
+  await other.bringToFront(); await message(other).focus(); await other.keyboard.press("ControlOrMeta+v");
   await other.getByRole("button", { name: "Preview shot.png", exact: true }).waitFor(); await settled(other, 1);
   assert.match(await message(other).inputValue(), /^!\[shot\.png\]\(t3-context:\/\/v1\/image\/image_/);
   await message(other).fill(""); await other.getByRole("button", { name: "Remove shot.png", exact: true }).click(); await settled(other, 0);
 
   // Cut then paste in the same tab takes the original attachment back instead of uploading another.
-  await page.bringToFront(); await select(page, at, end); await page.keyboard.press("Control+x");
+  await page.bringToFront(); await select(page, at, end); await page.keyboard.press("ControlOrMeta+x");
   assert.equal(await message(page).inputValue(), "Look  here.");
   await settled(page, 1);
   const uploads = client.uploads.length;
-  await select(page, 5, 5); await page.keyboard.press("Control+v");
+  await select(page, 5, 5); await page.keyboard.press("ControlOrMeta+v");
   await page.waitForFunction(() => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement).value.includes("t3-context://"));
   assert.deepEqual(await read(page), [original]); await settled(page, 1); assert.equal(client.uploads.length, uploads);
   // Copy then paste adds a second, independent attachment.
-  await select(page, at, end); await page.keyboard.press("Control+c"); await select(page, source.length, source.length); await page.keyboard.press("Control+v");
+  await select(page, at, end); await page.keyboard.press("ControlOrMeta+c"); await select(page, source.length, source.length); await page.keyboard.press("ControlOrMeta+v");
   await settled(page, 2);
   const twice = await read(page); assert.equal(twice.length, 2); assert.notEqual(twice[0]!.id, twice[1]!.id);
 
@@ -87,7 +87,7 @@ export async function verifyComposerClipboard(page: Page, other: Page, client: F
     const items = await navigator.clipboard.read();
     return items.length === 1 && items[0]!.types.length === 1 && items[0]!.types[0] === "text/plain";
   }, undefined, { polling: 300, timeout: 10_000 });
-  await page.keyboard.press("Control+v");
+  await page.keyboard.press("ControlOrMeta+v");
   assert.equal(await message(page).inputValue(), "from **elsewhere**\nline two");
   for (const label of ["shot.png", "shot.png"]) await page.getByRole("button", { name: `Remove ${label}`, exact: true }).first().click();
   await settled(page, 0);

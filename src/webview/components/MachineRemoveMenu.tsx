@@ -1,17 +1,34 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Trash2Icon } from "lucide-react";
+import { MoreHorizontalIcon, Trash2Icon } from "lucide-react";
 import type { PeerLinksState } from "../../shared/peerLinks";
 import { clampMenuPosition } from "../../shared/assistantQuoteMenu";
 import type { MachineRow } from "../machines";
 import { useActions } from "../actions";
 
+export interface MachineRowActionItem {
+  readonly action: string;
+  readonly label: string;
+  readonly run: () => void;
+}
+
 /** What each removal does, shown in the menu and on hover; a machine can lose either capability independently. */
 export function removalConsequences(machine: Pick<MachineRow, "label">) {
   return {
-    conversations: `Stop showing ${machine.label}’s conversations in VS Code and remove it from Run on. Nothing is deleted on that machine, and agents keep any access they have.`,
+    conversations: `Stop showing ${machine.label}’s conversations in VS Code, remove it from Run on, and end this computer’s session on that machine. Nothing is deleted on that machine, and agents keep any access they have.`,
     agents: `Agents on this computer can no longer launch or drive threads on ${machine.label}. Its conversations stay in VS Code. To end the session there too, revoke “T3 Code · …” in that machine’s Connections.`,
   };
+}
+
+/** One overflow menu per machine: connection actions plus independent capability removals. */
+export function MachineActionsButton({ machine, peers, rowActions, removeConversations }: { readonly machine: MachineRow; readonly peers?: PeerLinksState | undefined; readonly rowActions: readonly MachineRowActionItem[]; readonly removeConversations: () => void }) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const canRemoveAgents = !!machine.agents && !peers?.denial;
+  if (!rowActions.length && !machine.conversations && !canRemoveAgents) return null;
+  return <>
+    <button className="icon-button" title={`Actions for ${machine.label}…`} aria-label={`Actions for ${machine.label}…`} aria-haspopup="menu" aria-expanded={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}><MoreHorizontalIcon size={14} /></button>
+    {anchor ? <MachineRemoveMenu anchor={anchor} machine={machine} rowActions={rowActions} canRemoveAgents={canRemoveAgents} removeConversations={removeConversations} onClose={() => setAnchor(null)} /> : null}
+  </>;
 }
 
 /** One remove button per machine; it asks which capability to remove instead of offering two separate removals. */
@@ -21,11 +38,11 @@ export function MachineRemoveButton({ machine, peers, removeConversations }: { r
   if (!machine.conversations && !canRemoveAgents) return null;
   return <>
     <button className="icon-button danger" title="Remove…" aria-label={`Remove ${machine.label}…`} aria-haspopup="menu" aria-expanded={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}><Trash2Icon size={13} /></button>
-    {anchor ? <MachineRemoveMenu anchor={anchor} machine={machine} canRemoveAgents={canRemoveAgents} removeConversations={removeConversations} onClose={() => setAnchor(null)} /> : null}
+    {anchor ? <MachineRemoveMenu anchor={anchor} machine={machine} rowActions={[]} canRemoveAgents={canRemoveAgents} removeConversations={removeConversations} onClose={() => setAnchor(null)} /> : null}
   </>;
 }
 
-function MachineRemoveMenu({ anchor, machine, canRemoveAgents, removeConversations, onClose }: { anchor: HTMLButtonElement; machine: MachineRow; canRemoveAgents: boolean; removeConversations: () => void; onClose: () => void }) {
+function MachineRemoveMenu({ anchor, machine, rowActions, canRemoveAgents, removeConversations, onClose }: { anchor: HTMLButtonElement; machine: MachineRow; rowActions: readonly MachineRowActionItem[]; canRemoveAgents: boolean; removeConversations: () => void; onClose: () => void }) {
   const run = useActions();
   const popup = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ x: 0, y: 0 });
@@ -63,6 +80,7 @@ function MachineRemoveMenu({ anchor, machine, canRemoveAgents, removeConversatio
       }}>Remove agent access</button></div>
       {error ? <p role="alert">{error}</p> : null}
     </div> : <>
+      {rowActions.map((item) => <button key={item.action} role="menuitem" onClick={() => { close(); item.run(); }}><strong>{item.label}</strong></button>)}
       {machine.conversations ? <button role="menuitem" title={text.conversations} onClick={() => { close(); removeConversations(); }}><strong>Remove from VS Code</strong><small>{text.conversations}</small></button> : null}
       {canRemoveAgents ? <button role="menuitem" title={text.agents} onClick={() => setConfirming(true)}><strong>Remove agent access</strong><small>{text.agents}</small></button> : null}
     </>}

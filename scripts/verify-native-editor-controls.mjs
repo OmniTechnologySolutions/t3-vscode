@@ -65,7 +65,7 @@ export async function verifyNativeEditorControls({ evidence, workbench, sidebar,
   await first.wait('document.querySelector(".session-history-picker")');
   await first.evaluate(`document.querySelector('.session-history-picker [data-thread-id="${firstId}"]').click()`);
   await first.wait('document.querySelector("textarea").value === "First editor draft must survive"');
-  await first.wait('document.querySelector(".composer-formatting")');
+  await first.wait('document.querySelector("[aria-label=\\"Formatting\\"]")');
   // Persist a real image paste, then destroy and recreate the webview through Sessions.
   await first.evaluate(`(() => {
     const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII='), char => char.charCodeAt(0));

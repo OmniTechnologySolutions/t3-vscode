@@ -11,7 +11,7 @@ import { MachineTaskList } from "./ScheduledTaskList";
 import { ScheduledTaskEditor, taskDraft, type TaskDraft } from "./ScheduledTaskEditor";
 
 export function SidebarView({ state, usageRequest, taskRequest, navigationRequest }: { readonly state: HostStateSnapshot; readonly usageRequest: { accountKey?: string } | null; readonly taskRequest: ScheduledTaskEditorRequest | null; readonly navigationRequest: number }) {
-  const [tab, setTab] = useState<"sessions" | "worktrees" | "tasks">("sessions");
+  const [tab, setTab] = useState<"sessions" | "machines" | "worktrees" | "tasks">("sessions");
   useEffect(() => bridge.on(Events.showTaskManager, () => { setEditing(null); setTab("tasks"); }), []);
   const [editing, setEditing] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, TaskDraft>>({});
@@ -36,20 +36,21 @@ export function SidebarView({ state, usageRequest, taskRequest, navigationReques
   return <div className="sidebar-view">
     <div className="sidebar-front" style={{ display: draft ? "none" : "flex" }}>
       <AccountUsage state={state} request={usageRequest} />
-      <EnvironmentsSection state={state} />
       <ProviderSetupNotice state={state} />
-      <div className="sidebar-tabs" ref={tabs} role="tablist" aria-label="Session, worktree and task managers" onKeyDown={(event) => {
+      <div className="sidebar-tabs" ref={tabs} role="tablist" aria-label="Session, machine, worktree and task managers" onKeyDown={(event) => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return; event.preventDefault();
-        const order = ["sessions", "worktrees", "tasks"] as const;
-        const index = order.indexOf(tab);
-        const next = event.key === "Home" ? "sessions" : event.key === "End" ? "tasks" : order[(index + (event.key === "ArrowRight" ? 1 : 2)) % order.length]!; setTab(next);
+        const order = state.environments ? (["sessions", "machines", "worktrees", "tasks"] as const) : (["sessions", "worktrees", "tasks"] as const);
+        const index = order.indexOf(tab as never);
+        const next = event.key === "Home" ? "sessions" : event.key === "End" ? "tasks" : order[(index + (event.key === "ArrowRight" ? 1 : order.length - 1)) % order.length]!; setTab(next);
         tabs.current?.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus();
       }}>
         <button role="tab" id="sessions-tab" data-tab="sessions" aria-controls="sessions-manager" aria-selected={tab === "sessions"} tabIndex={tab === "sessions" ? 0 : -1} title="Sessions in this workspace's projects" onClick={() => setTab("sessions")}>Sessions</button>
+        {state.environments ? <button role="tab" id="machines-tab" data-tab="machines" aria-controls="machines-manager" aria-selected={tab === "machines"} tabIndex={tab === "machines" ? 0 : -1} title="Connected machines and agent access" onClick={() => setTab("machines")}>Machines <i className={`env-dot ${state.environments.indicator}`} aria-hidden="true" /></button> : null}
         <button role="tab" id="worktrees-tab" data-tab="worktrees" aria-controls="worktrees-manager" aria-selected={tab === "worktrees"} tabIndex={tab === "worktrees" ? 0 : -1} onClick={() => setTab("worktrees")}>Worktrees</button>
         <button role="tab" id="tasks-tab" data-tab="tasks" aria-controls="tasks-manager" aria-selected={tab === "tasks"} tabIndex={tab === "tasks" ? 0 : -1} onClick={() => setTab("tasks")}>Tasks <small>{state.scheduledTasks?.tasks.length ?? 0}</small></button>
       </div>
       <div id="sessions-manager" className="sidebar-manager" role="tabpanel" aria-labelledby="sessions-tab" style={{ display: tab === "sessions" ? "flex" : "none" }}><ThreadList state={state} /></div>
+      {state.environments ? <div id="machines-manager" className="sidebar-manager" role="tabpanel" aria-labelledby="machines-tab" style={{ display: tab === "machines" ? "flex" : "none" }}><EnvironmentsSection state={state} active={tab === "machines"} /></div> : null}
       <div id="worktrees-manager" className="sidebar-manager" role="tabpanel" aria-labelledby="worktrees-tab" style={{ display: tab === "worktrees" ? "flex" : "none" }}><WorktreeList state={state} active={tab === "worktrees"} /></div>
       <div id="tasks-manager" className="sidebar-manager" role="tabpanel" aria-labelledby="tasks-tab" style={{ display: tab === "tasks" ? "flex" : "none" }}>
         <MachineTaskList state={state} />

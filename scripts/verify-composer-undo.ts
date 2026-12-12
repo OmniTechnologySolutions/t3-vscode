@@ -38,9 +38,9 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.getByRole("button", { name: "Use suggested prompt: Add a regression test." }).click();
   await expected("Add a regression test.");
   await focused();
-  await message.press("Control+z");
+  await message.press("ControlOrMeta+z");
   await expected("");
-  await message.press("Control+y");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y"));
   await expected("Add a regression test.");
   client.promptSuggestionHandlers.get(threadId)?.(null);
   await page.waitForFunction(() => !document.querySelector(".prompt-suggestion"));
@@ -68,7 +68,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.waitForFunction(() => !(document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.readOnly);
   await expected("typed before a failed send");
   await message.focus();
-  await message.press("Control+z");
+  await message.press("ControlOrMeta+z");
   const afterFailedSend = await message.inputValue();
   assert.ok(afterFailedSend.length < "typed before a failed send".length && "typed before a failed send".startsWith(afterFailedSend),
     `a failed send must leave typing undoable, not ${JSON.stringify(afterFailedSend)}`);
@@ -83,17 +83,17 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await expected("");
   assert.equal(await disabledSeen(), false, "a successful send must not toggle the textarea's disabled attribute either");
   // A sent message must not come back on undo: the clear is deliberately not a native edit.
-  await message.focus(); await message.press("Control+z");
+  await message.focus(); await message.press("ControlOrMeta+z");
   assert.equal(await message.inputValue(), "", "undo must not resurrect a message that was already sent");
 
   // Plain typed text, with no programmatic edit anywhere in its history, stays in the textarea's own undo stack.
   await reset(""); await message.focus();
   await message.pressSequentially("plain typed text");
   await expected("plain typed text");
-  await message.press("Control+z");
+  await message.press("ControlOrMeta+z");
   const afterPlainUndo = await message.inputValue();
   assert.ok(afterPlainUndo.length < "plain typed text".length && "plain typed text".startsWith(afterPlainUndo), `plain typing must stay undoable, not ${JSON.stringify(afterPlainUndo)}`);
-  await message.press("Control+y");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y"));
   await expected("plain typed text");
 
   // A file picked through the native dialog lands while the textarea is still disabled (`picking`), so its
@@ -121,14 +121,14 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await focused(); await caretAt(attached.indexOf(")") + 1);
   // Undoing the text leaves the chip itself orphaned (it tracks `attachments`, not the textarea's undo stack),
   // same as an existing pasted image; removing it explicitly below is the user's own cleanup step, not implied by undo.
-  await message.press("Control+z"); await expected("Before attach.");
-  await message.press("Control+y"); await expected(attached);
-  await message.press("Control+z"); await expected("Before attach.");
-  await message.press("Control+z");
+  await message.press("ControlOrMeta+z"); await expected("Before attach.");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(attached);
+  await message.press("ControlOrMeta+z"); await expected("Before attach.");
+  await message.press("ControlOrMeta+z");
   const afterAttachUndo = await message.inputValue();
   assert.ok(afterAttachUndo.length < "Before attach.".length && "Before attach.".startsWith(afterAttachUndo), `undo must continue into the typing before a picked-file attach, not ${JSON.stringify(afterAttachUndo)}`);
-  await message.press("Control+y"); await expected("Before attach.");
-  await message.press("Control+y"); await expected(attached);
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected("Before attach.");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(attached);
   await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
 
@@ -146,9 +146,9 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.waitForFunction(() => !document.querySelector(".attachment-state")?.textContent?.includes("Uploading"));
   const nestedPaste = await message.inputValue();
   assert.match(nestedPaste, /^Before nested paste\. !\[nested-paste\.png\]/);
-  await message.press("Control+z"); await expected("Before nested paste. ");
-  await message.press("Control+y"); await expected(nestedPaste);
-  await message.press("Control+z"); await expected("Before nested paste. ");
+  await message.press("ControlOrMeta+z"); await expected("Before nested paste. ");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(nestedPaste);
+  await message.press("ControlOrMeta+z"); await expected("Before nested paste. ");
   await page.getByRole("button", { name: "Remove nested-paste.png", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".composer-attachment"));
 
@@ -164,12 +164,12 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   const quoted = await message.inputValue();
   assert.ok(quoted.startsWith("Before ") && quoted.endsWith(" after."), quoted);
   await focused(); await caretAt(quoted.indexOf(")") + 1);
-  await message.press("Control+z"); await expected("Before quote after.");
-  await message.press("Control+z");
+  await message.press("ControlOrMeta+z"); await expected("Before quote after.");
+  await message.press("ControlOrMeta+z");
   const afterQuoteUndo = await message.inputValue();
   assert.ok(afterQuoteUndo.length < "Before quote after.".length && "Before quote after.".startsWith(afterQuoteUndo), `undo must continue into the typing before a quote, not ${JSON.stringify(afterQuoteUndo)}`);
-  await message.press("Control+y"); await expected("Before quote after.");
-  await message.press("Control+y"); await expected(quoted);
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected("Before quote after.");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(quoted);
   // The same passage keeps the same citation number. Its final label must be part
   // of the insertion, rather than a second native edit during React's layout effects.
   await message.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(element.value.length, element.value.length));
@@ -179,9 +179,9 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const repeatedQuote = await message.inputValue();
   await focused();
-  await message.press("Control+z"); await expected(quoted);
-  await message.press("Control+y"); await expected(repeatedQuote);
-  await message.press("Control+z"); await expected(quoted);
+  await message.press("ControlOrMeta+z"); await expected(quoted);
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(repeatedQuote);
+  await message.press("ControlOrMeta+z"); await expected(quoted);
   // A distinct quote inserted before the first one renumbers that older token in
   // the same edit, and undo restores both the old text and its old number.
   await message.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(7, 7));
@@ -192,9 +192,9 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   const prependedQuote = await message.inputValue();
   assert.ok(prependedQuote.includes("❝2"), prependedQuote);
   await focused();
-  await message.press("Control+z"); await expected(quoted);
-  await message.press("Control+y"); await expected(prependedQuote);
-  await message.press("Control+z"); await expected(quoted);
+  await message.press("ControlOrMeta+z"); await expected(quoted);
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(prependedQuote);
+  await message.press("ControlOrMeta+z"); await expected(quoted);
   await page.getByRole("button", { name: "Remove reference 1", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".composer-chip"));
 
@@ -232,8 +232,8 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   assert.equal(await page.locator(".reply-chip").count(), 1, "a reply shows as a removable chip");
   await page.getByRole("button", { name: "Cancel reply", exact: true }).waitFor();
   await focused();
-  await message.press("Control+z"); await expected("");
-  await message.press("Control+y"); await expected(firstReply);
+  await message.press("ControlOrMeta+z"); await expected("");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(firstReply);
   // A reply after typing leads the message, undoes in one step and leaves the typing undoable.
   await reset(""); await message.focus();
   await message.pressSequentially("Before reply.");
@@ -246,19 +246,19 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   // Replying again to the same response changes nothing, so it adds no undo step.
   await replyButton.first().click(); await focused();
   assert.equal(await message.inputValue(), typedReply);
-  await message.press("Control+z"); await expected("Before reply.");
-  await message.press("Control+z");
+  await message.press("ControlOrMeta+z"); await expected("Before reply.");
+  await message.press("ControlOrMeta+z");
   const afterReplyUndo = await message.inputValue();
   assert.ok(afterReplyUndo.length < "Before reply.".length && "Before reply.".startsWith(afterReplyUndo), `undo must continue into the typing before a reply, not ${JSON.stringify(afterReplyUndo)}`);
-  await message.press("Control+y"); await expected("Before reply.");
-  await message.press("Control+y"); await expected(typedReply);
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected("Before reply.");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(typedReply);
   await page.getByRole("button", { name: "Cancel reply", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".composer-chip"));
   await expected("Before reply.");
   // Cancelling the reply is one edit too: one undo brings the chip back, one redo cancels it again.
   await message.focus();
-  await message.press("Control+z"); await expected(typedReply); await page.locator(".reply-chip").waitFor();
-  await message.press("Control+y"); await expected("Before reply."); await page.locator(".reply-chip").waitFor({ state: "hidden" });
+  await message.press("ControlOrMeta+z"); await expected(typedReply); await page.locator(".reply-chip").waitFor();
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected("Before reply."); await page.locator(".reply-chip").waitFor({ state: "hidden" });
   await serveVersion(fixtureVersion, 83);
   const restoredConfig = client.config as { environment?: unknown };
   if (fixtureEnvironment === undefined) delete restoredConfig.environment; else restoredConfig.environment = fixtureEnvironment;
@@ -286,12 +286,12 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await expected("Before stop.\n\nuse staging");
   assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('textarea[aria-label="Message"]')), false, "the carried answer must not keep the focus it borrowed");
   await message.focus();
-  await message.press("Control+z"); await expected("Before stop.");
-  await message.press("Control+z");
+  await message.press("ControlOrMeta+z"); await expected("Before stop.");
+  await message.press("ControlOrMeta+z");
   const afterCarryUndo = await message.inputValue();
   assert.ok(afterCarryUndo.length < "Before stop.".length && "Before stop.".startsWith(afterCarryUndo), `undo must continue into the typing before a carried answer, not ${JSON.stringify(afterCarryUndo)}`);
-  await message.press("Control+y"); await expected("Before stop.");
-  await message.press("Control+y"); await expected("Before stop.\n\nuse staging");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected("Before stop.");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected("Before stop.\n\nuse staging");
   // The same closed question stays in later snapshots; it must not be carried a second time.
   publishQuestion("cancelled"); publishQuestion("expired");
   await page.waitForTimeout(150);
@@ -302,8 +302,8 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await closed("expired");
   await expected("second answer");
   await message.focus();
-  await message.press("Control+z"); await expected("");
-  await message.press("Control+y"); await expected("second answer");
+  await message.press("ControlOrMeta+z"); await expected("");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected("second answer");
 
   // An unrelated host-state snapshot (a live turn's token usage, surfaced as the composer's context meter) must
   // not disturb the undo stack of text the user is typing at the same time.
@@ -317,7 +317,7 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
   await expected("typed before a snapshot arrives more");
   publishText(client, threadId, "Second streamed chunk.", 102, {}, { providerTurns: [{ id: "undo-turn", providerThreadId: "pt", nodeId: "node", runAttemptId: null, nativeTurnRef: null, ordinal: 1, status: "completed", startedAt: null, completedAt: null, tokenUsage: { usedTokens: 5_000, maxTokens: 200_000, updatedAt: now() } }] } as never);
   await page.waitForFunction(() => document.querySelector(".context-meter-percent")?.textContent === "3%");
-  await message.press("Control+z");
+  await message.press("ControlOrMeta+z");
   const afterSnapshotUndo = await message.inputValue();
   assert.ok(afterSnapshotUndo.length < "typed before a snapshot arrives more".length && "typed before a snapshot arrives more".startsWith(afterSnapshotUndo), `a host-state snapshot mid-typing must not discard undo history, not ${JSON.stringify(afterSnapshotUndo)}`);
   // Restore the fixture thread's transcript and draft to what the rest of the suite expects.
@@ -333,21 +333,21 @@ export async function verifyComposerUndo(page: Page, host: HostState, client: Fa
       await remove.waitFor(); await focused();
       const inserted = await message.inputValue();
       assert.match(inserted, /t3-context:\/\/v1\/thread\//);
-      await message.press("Control+z"); await expected(before); await remove.waitFor({ state: "hidden" });
-      await message.press("Control+y"); await expected(inserted); await remove.waitFor();
-      await message.press("Control+z"); await expected(before);
-      await message.press("Control+z");
+      await message.press("ControlOrMeta+z"); await expected(before); await remove.waitFor({ state: "hidden" });
+      await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(inserted); await remove.waitFor();
+      await message.press("ControlOrMeta+z"); await expected(before);
+      await message.press("ControlOrMeta+z");
       assert.ok((await message.inputValue()).length < before.length, "Earlier typing remains undoable");
-      await message.press("Control+y"); await expected(before);
-      await message.press("Control+Shift+z"); await expected(inserted);
+      await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(before);
+      await message.press("ControlOrMeta+Shift+z"); await expected(inserted);
       // Removing the chip is one edit: one undo restores it, one redo removes it again.
       await remove.click();
       await remove.waitFor({ state: "hidden" });
       const removed = await message.inputValue();
       assert.ok(!/t3-context:\/\/v1\/thread\//.test(removed), "removing the chip removes its reference");
       await message.focus();
-      await message.press("Control+z"); await expected(inserted); await remove.waitFor();
-      await message.press("Control+y"); await expected(removed); await remove.waitFor({ state: "hidden" });
+      await message.press("ControlOrMeta+z"); await expected(inserted); await remove.waitFor();
+      await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(removed); await remove.waitFor({ state: "hidden" });
     };
     await verifySideInsertion("Before side chat.", async () => {
       await sideChat.getByRole("button", { name: "Add to main chat" }).click();
