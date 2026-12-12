@@ -452,6 +452,28 @@
             "order": 2
           }
         }
+      },
+      {
+        "title": "Paired machines",
+        "order": 7,
+        "properties": {
+          "t3-vscode.pairedMachineProjects": {
+            "type": "string",
+            "enum": ["all", "matchingWorkspace"],
+            "enumDescriptions": ["Show every project and session on each paired machine.", "Show a paired machine's project only when an open folder has the same Git remote."],
+            "default": "all",
+            "scope": "window",
+            "description": "Which projects from paired machines appear in the sidebar and the machine picker. Projects on this computer always follow the open folder.",
+            "order": 1
+          },
+          "t3-vscode.defaultMachine": {
+            "type": "string",
+            "default": "",
+            "scope": "window",
+            "markdownDescription": "Label or environment ID of a paired machine that new sessions start on, such as `Mac`. Leave empty to start on this computer. Choosing a machine above the message box overrides it for that session.",
+            "order": 2
+          }
+        }
       }
     ],
     "icons": {

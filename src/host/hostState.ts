@@ -123,6 +123,10 @@ export interface HostStateOptions {
   readonly serverStartupHint?: string | undefined;
   readonly workspaceRoot?: () => string | null;
   readonly workspaceRoots?: () => ReadonlyArray<string>;
+  /** `all` lists every project on a paired machine; `matchingWorkspace` only those whose Git remote matches an open folder. */
+  readonly pairedMachineProjects?: () => unknown;
+  /** Label or environment ID of the paired machine new conversations start on, unless the view chose another. */
+  readonly defaultMachine?: () => unknown;
   readonly timeFormat?: () => TimeFormat;
   readonly dateFormat?: () => DateFormat;
   readonly appearance?: () => AppearanceSettings;
@@ -170,6 +174,8 @@ interface ViewState {
   chatThreadId: string | undefined;
   /** A paired machine chosen for this view's next new conversation; undefined runs it on this computer. */
   draftEnvironmentId?: string;
+  /** The view chose this computer, overriding the default machine setting. */
+  draftLocalChosen?: boolean;
 }
 const blankView = (): ViewState => ({ activeThreadId: undefined, draftProjectId: undefined, draftWorkspaceRoot: undefined,
   draftModelSelection: undefined, draftRuntimeMode: "auto", draftInteractionMode: "default", sending: false, chatActive: false, chatThreadId: undefined });
@@ -326,7 +332,7 @@ export class HostState {
     if (chat && sourceViewId) for (const upload of this.uploads.values()) if (upload.owners.has(sourceViewId)) upload.owners.add(viewId);
     const view: ViewState = { ...source, sending: false, chatActive: chat, chatThreadId: chat ? source.activeThreadId : undefined };
     // A new chat starts on the machine its source tab chose; a tab opened on an existing conversation does not.
-    if (chat) delete view.draftEnvironmentId;
+    if (chat) { delete view.draftEnvironmentId; delete view.draftLocalChosen; }
     this.views.set(viewId, view); this.emit();
   }
   /** A new editor inherits defaults, never the source conversation's binding guard. */
@@ -404,6 +410,11 @@ export class HostState {
     return this.remoteThread(threadId)?.environmentId ?? draft ?? this.server?.descriptor.environmentId;
   }
   /** A paired machine's copies of visible projects: the same repository, matched by Git remote. */
+  /** A machine's copy of this window's repository when it has one, otherwise its first project. */
+  private preferredMachineProject(environmentId: string) {
+    const projects = this.machineProjects(environmentId);
+    return projects.find((project) => this.repositoryRoot(project) !== undefined) ?? projects[0];
+  }
   private machineProjects(environmentId: string) { return this.visibleProjects().filter((project) => this.remoteProject(project.id)?.environmentId === environmentId); }
   /** This computer, then each enabled paired machine that has this window's repository (and the draft's own machine); absent when there is no choice. */
   private machineChoices(current?: string): ReadonlyArray<MachineChoice> | undefined {
@@ -418,8 +429,16 @@ export class HostState {
    * away (its shell dropped while reconnecting or after expiry) keeps the draft: it must never fall back to this computer.
    */
   private draftMachine(view: ViewState): string | undefined {
-    const id = view.draftEnvironmentId;
+    const id = view.draftEnvironmentId ?? (view.draftLocalChosen ? undefined : this.defaultMachineId());
     return id && this.client.remoteStatuses?.().some((entry) => entry.environmentId === id && entry.enabled) ? id : undefined;
+  }
+  /** The enabled paired machine named by the default machine setting, when it has a project to start in. */
+  private defaultMachineId(): string | undefined {
+    const wanted = this.options.defaultMachine?.();
+    if (typeof wanted !== "string" || !wanted.trim()) return undefined;
+    const name = wanted.trim().toLowerCase();
+    const entry = this.client.remoteStatuses?.().find((item) => item.enabled && (item.environmentId.toLowerCase() === name || item.label.toLowerCase() === name));
+    return entry && this.machineProjects(entry.environmentId).length ? entry.environmentId : undefined;
   }
   /** A new editor tab bound for another machine needs no empty thread up front. */
   draftOnOtherMachine(viewId: string): boolean { return !!this.draftMachine(this.requireView(viewId)); }
@@ -757,10 +776,10 @@ export class HostState {
       const view = this.requireView(viewId), thread = this.findThread(view.activeThreadId);
       this.assertNewChat(view, thread);
       const local = environmentId === this.server?.descriptor.environmentId;
-      const project = local ? undefined : this.machineProjects(environmentId)[0];
+      const project = local ? undefined : this.preferredMachineProject(environmentId);
       if (!local && !project) throw new Error("That machine does not have this repository.");
-      if ((view.draftEnvironmentId ?? this.server?.descriptor.environmentId) === environmentId) return;
-      if (local) delete view.draftEnvironmentId; else view.draftEnvironmentId = environmentId;
+      if ((this.draftMachine(view) ?? this.server?.descriptor.environmentId) === environmentId) return;
+      if (local) { delete view.draftEnvironmentId; view.draftLocalChosen = true; } else { view.draftEnvironmentId = environmentId; delete view.draftLocalChosen; }
       view.draftProjectId = project?.id; view.draftWorkspaceRoot = local ? undefined : project!.workspaceRoot;
       delete view.workspaceChoice;
       // An untouched conversation already created here would otherwise stay behind on this computer.
@@ -1281,7 +1300,7 @@ export class HostState {
   private projectContainsWorkspace(project: { id: string; workspaceRoot: string; repositoryIdentity?: { readonly canonicalKey: string } | null | undefined }): boolean {
     // A remote project's paths name another machine's disk, so only its Git remote can match this window.
     if (this.remoteProject(project.id)) {
-      return !this.workspaceRoots().length || this.repositoryRoot(project) !== undefined;
+      return this.options.pairedMachineProjects?.() !== "matchingWorkspace" || !this.workspaceRoots().length || this.repositoryRoot(project) !== undefined;
     }
     if (this.pathInWorkspace(project.workspaceRoot)) return true;
     const common = this.repositoryIdentities.get(this.pathIdentity(project.workspaceRoot));
@@ -1561,7 +1580,7 @@ export class HostState {
     if (machine) {
       // The machine's own copy of the repository; its checkouts, models and modes come from its server.
       // While it is away its projects may be unknown, so the draft keeps the project it chose.
-      const projects = this.machineProjects(machine), project = projects.find((item) => item.id === view.draftProjectId) ?? projects[0];
+      const projects = this.machineProjects(machine), project = projects.find((item) => item.id === view.draftProjectId) ?? this.preferredMachineProject(machine);
       const config = this.draftConfig(view);
       const modelSelection = this.availableModel(view.draftModelSelection ?? project?.defaultModelSelection, config);
       return { environmentId: machine, ...(machines ? { machines } : {}), ...(project ? { remoteCheckouts: this.remoteCheckoutsFor(machine, project.id, project.workspaceRoot) } : {}),
