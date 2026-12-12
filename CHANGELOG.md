@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.17 — Prerelease
+
+- Renamed to Omni for T3 Code (extension ID `omnitechsolutions.omni-t3`). Pair machines again after installing; credentials from the old ID do not carry over.
+- Bundled T3 Code client packages now come only from the `OmniTechSolutionsCA/t3code` fork. Linked machines are added automatically, and removing one signs this computer out there.
+- Every project and session on a paired machine is listed whatever folder is open (`t3-vscode.pairedMachineProjects`), and the machine picker always offers paired machines.
+- New `t3-vscode.defaultMachine` starts new sessions on a paired machine, so they appear in T3 Code there.
+- Fixes for Windows paths, line endings and `pnpm` packaging.
+
 ## 0.3.16 — Prerelease
 
 - Synced the bundled T3 Code client packages from the busFred/myt3code fork release. The source pin is recorded in `vendor/VERSION.json`; the minimum supported official server is unchanged.
