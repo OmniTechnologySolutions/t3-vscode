@@ -8,6 +8,8 @@ on:
 
 jobs:
   checks:
+    # Only the owner's repository runs CI; forks and copies skip it.
+    if: github.repository == 'OmniTechnologySolutions/t3-vscode'
     strategy:
       fail-fast: false
       matrix:
@@ -26,6 +28,7 @@ jobs:
       - run: pnpm test
 
   ui:
+    if: github.repository == 'OmniTechnologySolutions/t3-vscode'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
