@@ -6,6 +6,9 @@
  */
 
 import { exec, execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import * as RemoteAuth from "@t3tools/client-runtime/authorization";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
@@ -53,10 +56,22 @@ const pairingCommandRuntime: PairingCommandRuntime = {
   direct: execFileAsync,
 };
 
+const fallbackCliCandidates = (home: string): string[] => {
+  const bin = process.platform === "win32" ? "t3.cmd" : "t3";
+  const exe = process.platform === "win32" ? "t3.exe" : "t3";
+  return [
+    process.env.T3CODE_CLI_PATH?.trim(),
+    join(home, "bin", bin),
+    ...(process.platform === "win32" ? [join(home, "bin", exe)] : []),
+    join(homedir(), ".t3", "bin", bin),
+    ...(process.platform === "win32" ? [join(homedir(), ".t3", "bin", exe)] : []),
+  ].filter((value): value is string => Boolean(value) && existsSync(value!));
+};
+
 export const runPairingCommand = async (home: string, runtime = pairingCommandRuntime): Promise<string> => {
   const baseArgs = ["pair", "--label", "VS Code"];
-  try {
-    const launch = await runtime.resolve("t3", [...baseArgs, "--base-dir", home]);
+  const invoke = async (executable: string) => {
+    const launch = await runtime.resolve(executable, [...baseArgs, "--base-dir", home]);
     const options = { timeout: PAIR_TIMEOUT_MS, windowsHide: true };
     // The resolver escapes both the command and arguments for Windows batch
     // launchers. Passing one prepared string also avoids Node's deprecated
@@ -65,10 +80,23 @@ export const runPairingCommand = async (home: string, runtime = pairingCommandRu
       ? await runtime.shell([launch.command, ...launch.args].join(" "), options)
       : await runtime.direct(launch.command, [...launch.args], options);
     return run.stdout;
+  };
+  try {
+    return await invoke("t3");
   } catch (cause) {
-    const stderr = (cause as { stderr?: string }).stderr ?? "";
     const missing = (cause as { code?: string }).code === "ENOENT";
-    throw new PairingError(`\`t3 pair\` failed: ${stderr || String(cause)}`, missing ? "cli-missing" : "pairing");
+    if (missing && runtime === pairingCommandRuntime) {
+      for (const candidate of fallbackCliCandidates(home)) {
+        try {
+          return await invoke(candidate);
+        } catch (fallbackCause) {
+          cause = fallbackCause;
+        }
+      }
+    }
+    const stderr = (cause as { stderr?: string }).stderr ?? "";
+    const stillMissing = (cause as { code?: string }).code === "ENOENT";
+    throw new PairingError(`\`t3 pair\` failed: ${stderr || String(cause)}`, stillMissing ? "cli-missing" : "pairing");
   }
 };
 
