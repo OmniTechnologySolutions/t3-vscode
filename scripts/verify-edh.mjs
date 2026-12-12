@@ -323,15 +323,15 @@ try {
     await workbench.screenshot({ path: join(evidence, 'edh-answer-carried.png') });
     await realClick(inputPanel, composer);
     await inputPanel.wait(`document.activeElement === document.querySelector('${composer}') && document.hasFocus()`, 10_000);
-    await workbench.keyboard.press('Control+z');
+    await workbench.keyboard.press('ControlOrMeta+z');
     try { await inputPanel.wait(`document.querySelector('${composer}').value === ${JSON.stringify(draft)}`, 5_000); }
     catch { throw new Error(`One Ctrl+Z must remove only the carried answer; got ${JSON.stringify(await composerValue())}`); }
-    await workbench.keyboard.press('Control+Shift+z');
+    await workbench.keyboard.press('ControlOrMeta+Shift+z');
     await inputPanel.wait(`document.querySelector('${composer}').value === ${JSON.stringify(carried)}`, 5_000);
-    await workbench.keyboard.press('Control+z'); await workbench.keyboard.press('Control+y');
+    await workbench.keyboard.press('ControlOrMeta+z'); await workbench.keyboard.press((process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y'));
     await inputPanel.wait(`document.querySelector('${composer}').value === ${JSON.stringify(carried)}`, 5_000);
     // Earlier typing is still undoable behind the carried answer.
-    await workbench.keyboard.press('Control+z'); await workbench.keyboard.press('Control+z');
+    await workbench.keyboard.press('ControlOrMeta+z'); await workbench.keyboard.press('ControlOrMeta+z');
     try { await inputPanel.wait(`document.querySelector('${composer}').value.length < ${draft.length}`, 5_000); }
     catch { throw new Error(`Typing before the carry must stay undoable; got ${JSON.stringify(await composerValue())}`); }
     console.log('PASS: Stop moves an unsent typed question answer into the composer after the draft; one Ctrl+Z removes it, redo restores it, and earlier typing stays undoable');

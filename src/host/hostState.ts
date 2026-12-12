@@ -1082,7 +1082,7 @@ export class HostState {
       const status = environmentDisplayStatus(entry, now);
       const detail = status === "expiring" && entry.expiresAt !== null ? expiryLabel(entry.expiresAt, now) : status === "reconnecting" || status === "expired" ? entry.error : undefined;
       return { environmentId: entry.environmentId, label: entry.label, host: hostOf(entry.httpBaseUrl), status, expiresAt: entry.expiresAt,
-        ignored: entry.ignoredStatus === status, ...(this.client.configForEnvironment?.(entry.environmentId)?.managedPolicy?.organization ? { managedOrganization: this.client.configForEnvironment!(entry.environmentId)!.managedPolicy!.organization } : {}), ...(entry.serverVersion ? { serverVersion: entry.serverVersion } : {}), ...(detail ? { detail } : {}) };
+        ignored: entry.ignoredStatus === status, ...(entry.autoAdded ? { autoAdded: true } : {}), ...(this.client.configForEnvironment?.(entry.environmentId)?.managedPolicy?.organization ? { managedOrganization: this.client.configForEnvironment!(entry.environmentId)!.managedPolicy!.organization } : {}), ...(entry.serverVersion ? { serverVersion: entry.serverVersion } : {}), ...(detail ? { detail } : {}) };
     });
     return { environments: { rows, indicator: environmentIndicator(rows),
       ...(descriptor && this.server ? { local: { label: descriptor.label, host: hostOf(this.server.origin), serverVersion: descriptor.serverVersion } } : {}) } };
@@ -1752,7 +1752,8 @@ export class HostState {
           // Check before preparation so a pinned mismatch does not leave a failed setup attempt behind.
           const checkout = await this.worktrees.requireCheckout(thread.projectId, thread.worktreePath).catch(() => undefined);
           if (checkout && !checkout.tree.root) await this.reconcileThreadBranch(id, checkout.tree.branch || null);
-          await this.prepareThreadWorkspace(id, { type: "existing", path: thread.worktreePath });
+          const projectRoot = this.visibleProjects().find((project) => project.id === thread.projectId)?.workspaceRoot;
+          if (checkout || !projectRoot || await repositoryIdentity(projectRoot)) await this.prepareThreadWorkspace(id, { type: "existing", path: thread.worktreePath });
         }
         const instructions = local && thread.worktreePath ? await this.worktrees?.environmentInstructions(thread.projectId, thread.worktreePath) : undefined;
         const dispatchText = instructions ? `${text}\n\n<worktree_environment>\n${instructions}\n</worktree_environment>` : text;

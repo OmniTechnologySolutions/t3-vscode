@@ -28,16 +28,18 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   await page.getByRole("button", { name: "History", exact: true }).click();
   await message.click(); await history.waitFor({ state: "detached" });
 
+  assert.equal(await page.locator(".composer-formatting").count(), 0);
+  await page.getByRole("button", { name: "Formatting", exact: true }).click();
   assert.equal(await page.locator(".composer-formatting").count(), 1);
-  await message.fill("selected text"); await message.press("Control+a");
+  await message.fill("selected text"); await message.press("ControlOrMeta+a");
   await page.getByRole("button", { name: "Bold", exact: true }).click(); await expected("**selected text**");
-  await message.press("Control+z"); await expected("selected text");
-  await message.press("Control+Shift+z"); await expected("**selected text**");
-  await message.fill("paper"); await message.press("Control+a");
+  await message.press("ControlOrMeta+z"); await expected("selected text");
+  await message.press("ControlOrMeta+Shift+z"); await expected("**selected text**");
+  await message.fill("paper"); await message.press("ControlOrMeta+a");
   await page.getByRole("button", { name: "Insert Markdown link", exact: true }).click(); await expected("[paper](url)");
   await message.pressSequentially("https://example.com/paper"); await expected("[paper](https://example.com/paper)");
   await message.fill("1. First"); await message.press("End"); await message.press("Shift+Enter"); await expected("1. First\n2. ");
-  await message.press("Control+z"); await expected("1. First");
+  await message.press("ControlOrMeta+z"); await expected("1. First");
   await message.fill("- [x] Done"); await message.press("End"); await message.press("Shift+Enter"); await expected("- [x] Done\n- [ ] ");
   await message.press("Shift+Enter"); await expected("- [x] Done\n");
   await message.fill("1. parent\n2. child"); await message.press("End"); await message.press("Tab"); await expected("1. parent\n   2. child");
@@ -57,14 +59,14 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   await expected("plain `literal` [text](url)");
 
   await message.fill("1. first\n2. second\n3. third");
-  await message.press("Control+Home"); await message.press("End"); await message.press("Shift+Enter");
+  await message.press(process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home"); await message.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End"); await message.press("Shift+Enter");
   await expected("1. first\n2. \n3. second\n4. third");
-  await message.press("Control+z"); await expected("1. first\n2. \n2. second\n3. third");
+  await message.press("ControlOrMeta+z"); await expected("1. first\n2. \n2. second\n3. third");
   await message.pressSequentially("inserted"); await expected("1. first\n2. inserted\n2. second\n3. third");
-  await message.fill("term"); await message.press("Control+a"); await message.press("$"); await expected("$term$");
-  await message.press("Control+z"); await expected("term");
-  await message.press("Control+a"); await message.press(":"); await expected(":");
-  await message.fill("term"); await message.press("Control+a"); await page.getByRole("button", { name: "Underline", exact: true }).click(); await expected("<u>term</u>");
+  await message.fill("term"); await message.press("ControlOrMeta+a"); await message.press("$"); await expected("$term$");
+  await message.press("ControlOrMeta+z"); await expected("term");
+  await message.press("ControlOrMeta+a"); await message.press(":"); await expected(":");
+  await message.fill("term"); await message.press("ControlOrMeta+a"); await page.getByRole("button", { name: "Underline", exact: true }).click(); await expected("<u>term</u>");
   // Programmatic insertions must stay in the same undo stack as typing: a draft write React applies by assigning
   // `value` would silently discard the history, which is how a paste or a quote used to make undo and redo unavailable.
   const focused = () => page.waitForFunction(() => document.activeElement === document.querySelector('textarea[aria-label="Message"]'));
@@ -82,10 +84,10 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   const pasted = await message.inputValue();
   assert.match(pasted, /^Compare here!\[clipboard\.png\]\(t3-context:\/\/v1\/image\/image_[a-z0-9_-]+\) then explain\.$/);
   await caretAt(pasted.indexOf(")") + 1);
-  await message.press("Control+z"); await expected("Compare here then explain.");
-  await message.press("Control+y"); await expected(pasted);
-  await message.press("Control+z"); await expected("Compare here then explain.");
-  await message.press("Control+z");
+  await message.press("ControlOrMeta+z"); await expected("Compare here then explain.");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(pasted);
+  await message.press("ControlOrMeta+z"); await expected("Compare here then explain.");
+  await message.press("ControlOrMeta+z");
   const typing = await message.inputValue();
   assert.ok(typing.length < 26 && "Compare here then explain.".startsWith(typing), `undo continues into the typing before the paste, not ${JSON.stringify(typing)}`);
   await page.getByRole("button", { name: "Remove clipboard.png", exact: true }).click();
@@ -102,9 +104,9 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   const inserted = await message.inputValue();
   assert.ok(inserted.startsWith("Before ") && inserted.endsWith(" after."), inserted);
   await focused(); await caretAt(inserted.indexOf(")") + 1);
-  await message.press("Control+z"); await expected("Before replace after.");
+  await message.press("ControlOrMeta+z"); await expected("Before replace after.");
   assert.equal(await page.locator(".composer-chip.context-chip").count(), 0, "a chip follows its token out of the draft");
-  await message.press("Control+y"); await expected(inserted);
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(inserted);
   await page.getByRole("button", { name: "❝1 “reply in first conversation”", exact: true }).click();
   await page.getByRole("textbox", { name: "Comment on selected text" }).fill("Explain this");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -119,12 +121,12 @@ export async function verifyComposerEditing(page: Page, other: Page, host: HostS
   assert.equal(relabelled, quoted.replace("\u275d1 Explain this", "\u275d1 Updated comment"));
   await focused(); await caretAt(relabelled.indexOf(")") + 1);
   // The label sync leaves undone text alone, so history reaches the insertion rather than rewriting the label forever.
-  await message.press("Control+z"); await expected(quoted);
-  await message.press("Control+z"); await expected(inserted);
-  await message.press("Control+z"); await expected("Before replace after.");
-  await message.press("Control+y"); await expected(inserted);
-  await message.press("Control+y"); await expected(quoted);
-  await message.press("Control+y"); await expected(relabelled);
+  await message.press("ControlOrMeta+z"); await expected(quoted);
+  await message.press("ControlOrMeta+z"); await expected(inserted);
+  await message.press("ControlOrMeta+z"); await expected("Before replace after.");
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(inserted);
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(quoted);
+  await message.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y")); await expected(relabelled);
   await page.getByRole("button", { name: "Remove reference 1", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".composer-chip"));
   await expected("Before  after.");

@@ -6,7 +6,7 @@
   "publisher": "hungtienhuang",
   "repository": {
     "type": "git",
-    "url": "https://github.com/busFred/t3-vscode.git"
+    "url": "https://github.com/OmniTechnologySolutions/t3-vscode.git"
   },
   "private": true,
   "type": "module",
@@ -518,7 +518,7 @@
     "@t3tools/shared": "workspace:*",
     "clsx": "2.1.1",
     "dompurify": "3.4.16",
-    "effect": "4.2.0",
+    "effect": "4.1.6",
     "katex": "0.16.25",
     "lucide-react": "0.564.0",
     "mermaid": "11.17.2",
@@ -554,9 +554,9 @@
   "icon": "resources/t3-extension.png",
   "preview": true,
   "license": "MIT",
-  "homepage": "https://github.com/busFred/t3-vscode#readme",
+  "homepage": "https://github.com/OmniTechnologySolutions/t3-vscode#readme",
   "bugs": {
-    "url": "https://github.com/busFred/t3-vscode/issues"
+    "url": "https://github.com/OmniTechnologySolutions/t3-vscode/issues"
   },
   "keywords": [
     "t3-code",

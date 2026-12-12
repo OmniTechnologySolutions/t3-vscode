@@ -74,16 +74,16 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
     await workbench.keyboard.type(' plain words', { delay: 40 });
     await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(`${before} plain words`)}`);
     await new Promise((resolve) => setTimeout(resolve, 2500));
-    await workbench.keyboard.press('Control+z');
+    await workbench.keyboard.press('ControlOrMeta+z');
     await new Promise((resolve) => setTimeout(resolve, 800));
     const after = await view.evaluate(`document.querySelector('${message}').value`);
     const log = await view.evaluate('window.__undoLog');
     console.log(`${label}: log ${JSON.stringify(log)}; value after Ctrl+Z ${JSON.stringify(after)}`);
     // Exactly one step back: a webview panel must not also receive VS Code's own forwarded undo.
     assert.equal(after, `${before} plain word`, `${label}: Ctrl+Z must undo the last typed step once`);
-    await workbench.keyboard.press('Control+Shift+z');
+    await workbench.keyboard.press('ControlOrMeta+Shift+z');
     await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(`${before} plain words`)}`, 5_000);
-    await workbench.keyboard.press('Control+z'); await workbench.keyboard.press('Control+y');
+    await workbench.keyboard.press('ControlOrMeta+z'); await workbench.keyboard.press((process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y'));
     await view.wait(`document.querySelector('${message}').value === ${JSON.stringify(`${before} plain words`)}`, 5_000);
   };
 
@@ -124,7 +124,7 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
     await click(view, message);
     await workbench.keyboard.type('after the send', { delay: 30 });
     await view.wait(`document.querySelector('${message}').value === 'after the send'`);
-    await workbench.keyboard.press('Control+z');
+    await workbench.keyboard.press('ControlOrMeta+z');
     await new Promise((resolve) => setTimeout(resolve, 800));
     const undone = await view.evaluate(`document.querySelector('${message}').value`);
     assert.ok(undone.length < 'after the send'.length && 'after the send'.startsWith(undone),
@@ -178,8 +178,8 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
     await view.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000);
     // Check immediately, without a click that could mask an insertion's broken focus handoff.
-    await workbench.keyboard.press('Control+z'); await expected(view, baseline);
-    await workbench.keyboard.press('Control+y'); await expected(view, inserted);
+    await workbench.keyboard.press('ControlOrMeta+z'); await expected(view, baseline);
+    await workbench.keyboard.press((process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y')); await expected(view, inserted);
     const title = await view.evaluate('document.querySelector(".chat-heading strong").textContent');
     // Tag the textarea: a failure below then says whether it was remounted (lost history) or only unfocused.
     await view.evaluate(`document.querySelector('${message}').dataset.roundTrip = '1'`);
@@ -206,19 +206,19 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
     await click(view, message);
     try { await view.wait(`document.activeElement === document.querySelector('${message}') && document.hasFocus()`, 5_000); }
     catch { throw new Error(`${label}: composer focus after sidebar: ${await view.evaluate(`JSON.stringify({active:document.activeElement?.outerHTML.slice(0,300),focus:document.hasFocus(),sameTextarea:document.querySelector('${message}')?.dataset.roundTrip === '1',log:window.__undoLog?.slice(-15)})`)}`); }
-    for (const redo of ['Control+y', 'Control+Shift+z']) {
-      await workbench.keyboard.press('Control+z');
+    for (const redo of [(process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y'), 'ControlOrMeta+Shift+z']) {
+      await workbench.keyboard.press('ControlOrMeta+z');
       try { await expected(view, baseline); }
       catch { throw new Error(`${label}: one Ctrl+Z expected ${JSON.stringify(baseline)}, got ${JSON.stringify(await value(view))}; ${JSON.stringify(await view.evaluate('window.__undoLog'))}`); }
       await workbench.keyboard.press(redo); await expected(view, inserted);
     }
     // History must still reach typing from before the insertion.
-    await workbench.keyboard.press('Control+z'); await expected(view, baseline);
-    await workbench.keyboard.press('Control+z');
+    await workbench.keyboard.press('ControlOrMeta+z'); await expected(view, baseline);
+    await workbench.keyboard.press('ControlOrMeta+z');
     const prior = await value(view);
     assert.ok(prior.length < baseline.length && baseline.startsWith(prior), `${label}: earlier typing remains undoable: ${JSON.stringify(prior)}`);
-    await workbench.keyboard.press('Control+y'); await expected(view, baseline);
-    await workbench.keyboard.press('Control+y'); await expected(view, inserted);
+    await workbench.keyboard.press((process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y')); await expected(view, baseline);
+    await workbench.keyboard.press((process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y')); await expected(view, inserted);
     console.log(`PASS: ${label}; one insertion step, both redo shortcuts, earlier typing and sidebar focus round-trip`);
     return inserted;
   };
@@ -235,7 +235,7 @@ async function verifyUndo({ home, workbench, sidebar, findWebview, runCommand })
     });
     await scenario(view, `${label}: OS clipboard image paste/upload`, async () => {
       await view.evaluate(`window.__nativePasteSeen=false; document.querySelector('${message}').addEventListener('paste', event => { window.__nativePasteSeen=[...event.clipboardData.files].some(file=>file.type==='image/png'); }, {once:true})`);
-      await workbench.keyboard.press('Control+v');
+      await workbench.keyboard.press('ControlOrMeta+v');
       await view.wait('window.__nativePasteSeen');
       await view.wait(`document.querySelector('.composer-attachment') && ![...document.querySelectorAll('.attachment-state')].some(node=>/Uploading|failed/.test(node.textContent))`, 30_000);
     });

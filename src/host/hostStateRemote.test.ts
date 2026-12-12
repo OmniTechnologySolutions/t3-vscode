@@ -128,7 +128,8 @@ async function fixture(options: { remoteWorkspaceRoot?: (repo: string) => string
   return { host, client, repo, cleanup: async () => {
     await host.dispose();
     for (const [key, value] of [["GIT_CONFIG_GLOBAL", previous.global], ["GIT_CONFIG_NOSYSTEM", previous.system]] as const) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
-    await rm(base, { recursive: true, force: true });
+    // Windows keeps directories busy briefly after git and the watchers exit (EBUSY), so retry the cleanup.
+    await rm(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   } };
 }
 

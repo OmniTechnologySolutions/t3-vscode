@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { ProjectId, ThreadId } from "@t3tools/contracts";
 import { viewsHarness } from "./testing/fakeTransport.js";
 import { searchThreads } from "../shared/composerSuggestions.js";
@@ -36,6 +37,6 @@ test("Composer commands and files come from the chosen provider and host-owned c
   assert.ok(!(await host.composerSuggestions("slash-command", "compact", false)).some((item) => item.kind === "command"));
   client.pathEntries = { entries: [{ path: "src/example.ts", kind: "file" }], truncated: false };
   const files = await host.composerSuggestions("path", "exam", false);
-  assert.equal(files[0]?.value, "src/example.ts"); assert.deepEqual(client.pathSearches, [{ cwd: "/tmp/t3-vscode", query: "exam" }]);
+  assert.equal(files[0]?.value, "src/example.ts"); assert.deepEqual(client.pathSearches, [{ cwd: resolve("/tmp/t3-vscode"), query: "exam" }]);
   assert.equal(client.providerRefreshes.length, 0);
 });

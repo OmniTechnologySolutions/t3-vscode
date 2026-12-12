@@ -1,7 +1,7 @@
 packages:
   - vendor/*
 overrides:
-  effect: 4.2.0
+  effect: 4.1.6
 allowBuilds:
   esbuild: true
   '@tailwindcss/oxide': true
@@ -9,5 +9,3 @@ allowBuilds:
   '@vscode/vsce-sign': false
 patchedDependencies:
   '@legendapp/list@3.3.5': patches/@legendapp__list@3.3.5.patch
-minimumReleaseAgeExclude:
-  - effect@4.2.0

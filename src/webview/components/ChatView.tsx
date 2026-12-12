@@ -2,12 +2,13 @@ import { ConversationPullRequest } from "./ConversationPullRequest";
 import { GuestShareIndicator, GuestPendingMessages } from "./GuestShareControls";
 import type { SessionSearchOptions } from "../../shared/sessionSearch";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDownIcon, GlobeIcon, BotIcon, ArrowLeftIcon, MessagesSquareIcon, CornerDownLeftIcon, SearchIcon, HistoryIcon, PlusIcon, CalendarClockIcon, WandSparklesIcon } from "lucide-react";
+import { ChevronDownIcon, GlobeIcon, BotIcon, ArrowLeftIcon, MessagesSquareIcon, CornerDownLeftIcon, SearchIcon, HistoryIcon, PlusIcon, CalendarClockIcon, WandSparklesIcon, MoreHorizontalIcon, LaptopMinimalIcon } from "lucide-react";
 import type { HostStateSnapshot } from "../../shared/bridge";
 import { useActions } from "../actions";
 import { Composer } from "./Composer";
 import { TranscriptView } from "./TranscriptView";
 import { TurnAnnouncer } from "./TurnAnnouncer";
+import { ThreadContextPopover } from "./ThreadContextPopover";
 import type { AssistantCitation } from "../../shared/messageCitations.js";
 import { withAssistantCitationComment } from "../../shared/messageCitations.js";
 import { readDraft, updateDraft } from "../composerDrafts";
@@ -38,9 +39,12 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
   const [findOpen, setFindOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [scheduledOpen, setScheduledOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const historyAnchor = useRef<HTMLButtonElement>(null);
+  const contextAnchor = useRef<HTMLButtonElement>(null);
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
+  const closeContext = useCallback(() => setContextOpen(false), []);
   const [searchOptions, setSearchOptions] = useState<SessionSearchOptions | null>(null);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
   const closeFind = useCallback(() => { setFindOpen(false); setSearchTarget(null); setSearchOptions(null); }, []);
@@ -100,14 +104,23 @@ export function ChatView({ state }: { readonly state: HostStateSnapshot }) {
         {thread?.pendingGuestMessageCount ? <span className="guest-message-badge" title="Guest messages waiting" aria-label={`${thread.pendingGuestMessageCount} guest messages waiting`}>{thread.pendingGuestMessageCount}</span> : null}
         <WorktreeHeader state={state} />
         {thread ? <ConversationPullRequest key={thread.id} thread={thread} /> : null}
-        {thread ? <button className="icon-button" aria-label="Scheduled tasks" title={`Scheduled tasks (${state.scheduledTasks?.tasks.filter((task) => task.projectId === thread.projectId && task.originThreadId === thread.id).length ?? 0}) — tasks created by this session`} aria-expanded={scheduledOpen} onClick={() => setScheduledOpen(!scheduledOpen)}><CalendarClockIcon size={15} /></button> : null}
+        <button ref={contextAnchor} className="icon-button" aria-label="Session context" title="Machine, scripts, pull requests and lineage" aria-expanded={contextOpen} onClick={() => { setContextOpen(!contextOpen); setHistoryOpen(false); setThreadMenu(null); }}><LaptopMinimalIcon size={15} /></button>
+        {thread ? <button className="icon-button chat-header-secondary" aria-label="Scheduled tasks" title={`Scheduled tasks (${state.scheduledTasks?.tasks.filter((task) => task.projectId === thread.projectId && task.originThreadId === thread.id).length ?? 0}) — tasks created by this session`} aria-expanded={scheduledOpen} onClick={() => setScheduledOpen(!scheduledOpen)}><CalendarClockIcon size={15} /></button> : null}
         {thread ? <button className="icon-button" aria-label="Find in session" title="Find in this session (Ctrl/Cmd+F)" onClick={() => { setHistoryOpen(false); if (findOpen) closeFind(); else setFindOpen(true); }}><SearchIcon size={15} /></button> : null}
         <button ref={historyAnchor} className="icon-button" aria-label="History" title="History — switch conversation in this tab" aria-expanded={historyOpen} aria-controls={historyOpen ? "session-history" : undefined} onClick={() => { setHistoryOpen(!historyOpen); setThreadMenu(null); }}><HistoryIcon size={15} /></button>
         <button className="icon-button" aria-label="Open New Chat in Editor Tab" title="Open New Chat in Editor Tab" disabled={creating} onClick={() => { setCreating(true); setHistoryOpen(false); void run("newChatTab").finally(() => setCreating(false)); }}><PlusIcon size={15} /></button>
-        <button className="icon-button" aria-label="Open Web UI" title="Open current conversation in your default browser" onClick={() => { void run("openWebUi"); }}><GlobeIcon size={15} /></button>
+        <button className="icon-button chat-header-secondary" aria-label="Open Web UI" title="Open current conversation in your default browser" onClick={() => { void run("openWebUi"); }}><GlobeIcon size={15} /></button>
+        <details className="chat-header-overflow" onKeyDown={(event) => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}>
+          <summary className="icon-button" aria-label="More chat actions" title="More chat actions"><MoreHorizontalIcon size={15} /></summary>
+          <div className="chat-header-overflow-popup">
+            {thread ? <button type="button" onClick={(event) => { (event.currentTarget.closest("details") as HTMLDetailsElement).open = false; setScheduledOpen(!scheduledOpen); }}><CalendarClockIcon size={14} /><span>Scheduled tasks</span></button> : null}
+            <button type="button" onClick={(event) => { (event.currentTarget.closest("details") as HTMLDetailsElement).open = false; void run("openWebUi"); }}><GlobeIcon size={14} /><span>Open Web UI</span></button>
+          </div>
+        </details>
         {thread ? <button className="icon-button" aria-label="Thread actions" onClick={(event) => { const box = event.currentTarget.getBoundingClientRect(); setThreadMenu(threadMenu ? null : { x: box.right, y: box.bottom + 5, alignRight: true }); }}><ChevronDownIcon size={14} /></button> : null}
       </header>
       {scheduledOpen && thread ? <div className="chat-scheduled-drawer"><ScheduledTaskList state={state} projectId={thread.projectId} originThreadId={thread.id} onClose={() => setScheduledOpen(false)} /></div> : null}
+      {contextOpen && contextAnchor.current ? <ThreadContextPopover state={state} anchor={contextAnchor.current} onClose={closeContext} /> : null}
       {historyOpen && historyAnchor.current ? <SessionHistory state={state} anchor={historyAnchor.current} onClose={closeHistory} /> : null}
       {threadMenu && thread ? <ThreadActionsMenu thread={thread} workspaceRoot={project?.workspaceRoot} position={threadMenu} onClose={closeThreadMenu} /> : null}
       <div className="chat-reading" data-find-layout={findOpen && thread ? searchPreferences.layout : undefined}>

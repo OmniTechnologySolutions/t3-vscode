@@ -22,6 +22,8 @@ async function fixture(t: { after(action: () => Promise<void>): void }) {
   const git = async (cwd: string, ...args: string[]) => (await exec('git', args, { cwd, env })).stdout.trim();
   await exec('git', ['init', '-b', 'main', root], { env });
   await git(root, 'config', 'user.name', 'Fixture'); await git(root, 'config', 'user.email', 'fixture@example.invalid');
+  // Windows Git defaults to autocrlf=true, which would check files out with CRLF and break byte-exact assertions.
+  await git(root, 'config', 'core.autocrlf', 'false');
   await writeFile(join(root, 'file.py'), 'base\n'); await git(root, 'add', '.'); await git(root, 'commit', '-m', 'base');
   await git(root, 'worktree', 'add', '-b', 'external', other);
   const client = new FakeTransport();

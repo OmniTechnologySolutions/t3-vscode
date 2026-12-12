@@ -75,13 +75,13 @@ test("Execute restores, excludes kept untracked files from clean, then re-applie
     apply: (args, options) => { order.push(`apply:${options?.input?.toString()}`); if (options?.input?.toString() === "patch-conflict") throw new Error("conflict"); return Buffer.alloc(0); },
     checkout: (args) => { order.push(`checkout:${args.join(",")}`); return Buffer.alloc(0); },
   });
-  const io = memoryIo({ "/repo/clean.ts": Buffer.from("clean-bytes"), "/repo/conflict.ts": Buffer.from("conflict-bytes") });
+  const io = memoryIo({ [join("/repo", "clean.ts")]: Buffer.from("clean-bytes"), [join("/repo", "conflict.ts")]: Buffer.from("conflict-bytes") });
   const results = await restoreExecute(git, io, { cwd: "/repo", checkpointRef: C, latestRef: L, keepTracked: ["clean.ts", "conflict.ts"], keepUntracked: ["notes.md"], storageDir: "/storage" });
   // Snapshot + diff both kept files BEFORE the destructive restore/clean, then apply after, in input order.
   assert.deepEqual(order, ["diff:clean.ts", "diff:conflict.ts", "restore", "clean:clean,-fd,-e,/notes.md", "apply:patch-clean", "apply:patch-conflict", "checkout:checkout," + C + ",--,conflict.ts"]);
   assert.deepEqual(results, [{ path: "clean.ts", outcome: "applied" }, { path: "conflict.ts", outcome: "conflict", yoursPath: "conflict.ts.yours" }, { path: "notes.md", outcome: "kept-untracked" }]);
-  assert.equal(io.files.get("/repo/conflict.ts.yours")?.toString(), "conflict-bytes");
-  assert.equal(io.files.get("/storage/clean.ts")?.toString(), "clean-bytes");
+  assert.equal(io.files.get(join("/repo", "conflict.ts.yours"))?.toString(), "conflict-bytes");
+  assert.equal(io.files.get(join("/storage", "clean.ts"))?.toString(), "clean-bytes");
 });
 
 test("Execute applies a no-op patch without invoking git apply", async () => {
@@ -92,7 +92,7 @@ test("Execute applies a no-op patch without invoking git apply", async () => {
     clean: () => Buffer.alloc(0),
     apply: () => { applyCalls.push("apply"); return Buffer.alloc(0); },
   });
-  const io = memoryIo({ "/repo/same.ts": Buffer.from("x") });
+  const io = memoryIo({ [join("/repo", "same.ts")]: Buffer.from("x") });
   const results = await restoreExecute(git, io, { cwd: "/repo", checkpointRef: C, latestRef: L, keepTracked: ["same.ts"], keepUntracked: [], storageDir: "/storage" });
   assert.deepEqual(results, [{ path: "same.ts", outcome: "applied" }]);
   assert.deepEqual(applyCalls, []);
@@ -106,7 +106,7 @@ test("Against a real repository: attribution, dry run and execute agree on clean
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))), HOME: home, XDG_CONFIG_HOME: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
   const git = async (...args: string[]) => (await exec("git", args, { cwd: repo, env })).stdout.trim();
   await exec("git", ["init", "-q", "-b", "main", repo], { env });
-  await git("config", "user.name", "Test"); await git("config", "user.email", "test@example.invalid");
+  await git("config", "user.name", "Test"); await git("config", "user.email", "test@example.invalid"); await git("config", "core.autocrlf", "false");
   // A file long enough that an edit near the top and one near the bottom land in separate diff hunks.
   await writeFile(join(repo, "shared.txt"), Array.from({ length: 20 }, (_, index) => `${index + 1}`).join("\n") + "\n");
   await writeFile(join(repo, "conflict.txt"), "x\ny\nz\n");

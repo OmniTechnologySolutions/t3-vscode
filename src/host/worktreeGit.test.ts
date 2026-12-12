@@ -19,6 +19,8 @@ async function fixture() {
   const git = async (cwd: string, ...args: string[]) => (await exec('git', args, { cwd, env })).stdout.trim();
   await exec('git', ['init', '-b', 'main', root], { env });
   await git(root, 'config', 'user.name', 'Test'); await git(root, 'config', 'user.email', 'test@example.invalid');
+  // Windows Git defaults to autocrlf=true, which would check files out with CRLF and break byte-exact assertions.
+  await git(root, 'config', 'core.autocrlf', 'false');
   await writeFile(join(root, 'selected.txt'), 'base\n'); await writeFile(join(root, 'other.txt'), 'untouched\n');
   await writeFile(join(root, '.gitignore'), '.env*\nignored\n');
   await git(root, 'add', '.'); await git(root, 'commit', '-m', 'base');
@@ -126,7 +128,8 @@ test('binary changes, deletions and literal unusual file names transfer without 
     await f.git(f.source, 'merge', '--ff-only', 'main'); await f.git(f.destination, 'merge', '--ff-only', 'main');
     await writeFile(join(f.source, 'binary.dat'), Buffer.from([0, 3, 4]));
     await rm(join(f.source, 'selected.txt'));
-    const unusual = 'tab\tnewline\n[file].txt';
+    // Windows cannot create names with tabs or newlines; it still gets a name with spaces and gitignore glob characters.
+    const unusual = process.platform === 'win32' ? 'space and [brackets].txt' : 'tab\tnewline\n[file].txt';
     await writeFile(join(f.source, unusual), 'literal\n');
     const changes = await worktreeChanges({ projectRoot: f.root, path: f.source });
     assert.equal(changes.files.find((file) => file.path === 'selected.txt')?.deletions, 1);

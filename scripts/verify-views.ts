@@ -1,6 +1,7 @@
 /** Built webview + real HostState/BridgeHandler, shared across three pages; no VS Code launch or live T3 service. */
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { chromium, type Page } from "playwright-core";
 import { BridgeHandler, WebviewRegistry } from "../src/host/bridge.js";
@@ -227,7 +228,8 @@ async function checkSessionFind(second: Page, third: Page, selectInView: (page: 
 try {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address(); assert.ok(address && typeof address !== "string");
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true, args: ["--no-sandbox"] });
+  const chromiumExecutable = process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined);
+  browser = await chromium.launch({ ...(chromiumExecutable ? { executablePath: chromiumExecutable } : {}), headless: true, args: ["--no-sandbox"] });
   const pages = await Promise.all(["tab-one", "tab-two", "tab-three"].map(async (id) => {
     const page = await browser!.newPage({ viewport: { width: 1280, height: 850 } });
     page.on("pageerror", (error) => errors.push(error.message));
@@ -443,7 +445,7 @@ try {
   assert.equal(updatedReference.label, "❝1 Updated comment"); assert.equal(updatedReference.contextId, quoteReference.contextId);
   assert.equal(updatedText.slice(0, updatedReference.start), "Before "); assert.equal(updatedText.slice(updatedReference.end), " after.");
   await second.waitForFunction(cursor => (document.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement)?.selectionStart === cursor, updatedReference.end);
-  await quoteInput.focus(); await quoteInput.press("Control+End");
+  await quoteInput.focus(); await quoteInput.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
   registry.postWhenReady("tab-two", Events.insertReference, { draftKey: "second", reference: { type: "file", uri: "file:///tmp/t3-vscode/example.ts", path: "/tmp/t3-vscode/example.ts", label: "example.ts", range: { start: { line: 5, column: 3 }, end: { line: 8, column: 1 } }, text: "unsaved selected text" } });
   await second.getByRole("button", { name: "@example.ts:5-7", exact: true }).waitFor();
   assert.equal(await quoteInput.inputValue(), updatedText + " @example.ts:5-7 ");
@@ -657,7 +659,7 @@ try {
   assert.equal(await manager.getByRole("menuitemradio", { name: "Enabled", exact: true }).getAttribute("aria-checked"), "true");
   await manager.screenshot({ path: `${evidence}/thread-menu-submenu.png` });
   await manager.getByRole("menuitem", { name: "Snooze", exact: true }).hover();
-  await snoozeMenu.getByRole("menuitem").first().click();
+  await snoozeMenu.getByRole("menuitem", { name: /1 hour/i }).click();
   await manager.getByRole("navigation", { name: "Active conversations" }).getByRole("button", { name: "Renamed through history", exact: true }).waitFor({ state: "detached" });
   const snoozedShelf = manager.locator(".history-shelf", { hasText: "Snoozed" });
   await snoozedShelf.locator("summary").click();
@@ -754,8 +756,7 @@ try {
   // The folded chevron and title sit where a native view pane draws its twistie and title.
   const summaryBox = await accountSidebar.locator(".account-usage > summary").boundingBox(), titleBox = await accountSidebar.locator(".account-usage > summary > strong").boundingBox();
   assert.ok(summaryBox && titleBox && titleBox.x - summaryBox.x === 20, `Account & Usage title inset ${titleBox && summaryBox ? titleBox.x - summaryBox.x : "?"}px`);
-  const environmentsBox = await accountSidebar.locator(".environments > summary").boundingBox(), environmentsTitle = await accountSidebar.locator(".environments > summary > strong").boundingBox();
-  assert.ok(environmentsBox && environmentsTitle && environmentsTitle.x - environmentsBox.x === 20, `Environments title inset ${environmentsTitle && environmentsBox ? environmentsTitle.x - environmentsBox.x : "?"}px`);
+  await accountSidebar.locator("#machines-tab .env-dot").waitFor();
   await accountSidebar.getByText("61% left", { exact: true }).waitFor();
   await accountSidebar.screenshot({ path: `${evidence}/usage-hub-pooled.png` });
   await accountSidebar.getByRole("combobox", { name: "Multiple accounts" }).selectOption("perAccount");

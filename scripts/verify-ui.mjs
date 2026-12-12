@@ -2,6 +2,7 @@ import { verifyMessageOptions } from "./verify-message-options.mjs";
 /** Browser verification of the actual built webview, using deterministic host snapshots. */
 import assert from "node:assert/strict";
 import { readFile, mkdir } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { chromium } from "playwright-core";
 import { verifyOnboarding } from "./verify-onboarding.mjs";
@@ -139,7 +140,8 @@ const server = createServer((request, response) => {
   response.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'nonce-preview'; style-src 'self' 'unsafe-inline'; img-src data: http: https:; font-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:*; media-src data: http: https:"><link rel="stylesheet" href="/math/katex.css"></head><body class="vscode-dark" data-surface="panel"><div id="root"></div><script nonce="preview">window.__state=${json(initial)};window.__fixtures=${json(fixtures)};(${mockBridge.toString()})();</script><script nonce="preview" src="/webview.js"></script></body></html>`);
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true, args: ["--no-sandbox"] });
+const chromiumExecutable = process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined);
+const browser = await chromium.launch({ ...(chromiumExecutable ? { executablePath: chromiumExecutable } : {}), headless: true, args: ["--no-sandbox"] });
 const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -271,7 +273,7 @@ try {
   await suggestion.click();
   assert.equal(await message.inputValue(), 'Add a regression test for the fix.', 'Applying the suggestion fills the composer');
   // Protected behaviour: the insertion must join the textarea's own undo history.
-  await message.press('Control+z');
+  await message.press('ControlOrMeta+z');
   assert.equal(await message.inputValue(), '', 'Applying a suggestion is one native undo step');
   await page.evaluate(() => window.__replace({ promptSuggestion: undefined }));
   await page.waitForFunction(() => !document.querySelector('.prompt-suggestion'));
@@ -321,14 +323,14 @@ try {
     environments: { local: { label: "Local workstation", host: "localhost" }, indicator: "ok", rows: ["both", "conversations"].map(environmentId => ({ environmentId, label: environmentId === "both" ? "Build machine" : "Conversation machine", host: `${environmentId}.example`, status: "connected", expiresAt: null, ignored: false })) },
     peerLinks: { environmentId: "fixture", loaded: true, machines: [{ environmentId: "both", label: "Build machine", urls: ["https://both.example"], paired: true, linked: true }], links: [{ environmentId: "both", label: "Build machine", status: "reachable", access: "read-only", paired: true }, { environmentId: "vps", label: "Agent VPS", status: "reachable", access: "approval-required", paired: false }] }
   }));
-  await page.locator('.environments summary').click();
+  await page.locator('#machines-tab').click();
   assert.equal(await page.locator('.environments .env-row').count(), 4);
   assert.equal(await page.locator('.environments .env-chip:not(.env-chip-missing)').filter({ hasText: /^Conversations$/ }).count(), 3);
   assert.deepEqual(await page.locator('.environments .env-chip:not(.env-chip-missing)').filter({ hasText: /^Agents/ }).allTextContents(), ['Agents (Read only)', 'Agents (Supervised)']);
-  // A missing capability is a solid red tag that enables it; the local machine never offers agents.
+  // A missing capability is a dashed + tag that enables it; the local machine never offers agents.
   assert.deepEqual(await page.locator('.environments .env-row').evaluateAll(rows => rows.map(row => [row.querySelector('.env-name span')?.textContent, [...row.querySelectorAll('.env-chip-missing')].map(tag => tag.textContent)])),
-    [['Local workstation', []], ['Build machine', []], ['Conversation machine', ['Agents']], ['Agent VPS', ['Conversations']]]);
-  assert.equal(await page.locator('.environments .env-chip-missing').first().evaluate(tag => getComputedStyle(tag).backgroundColor), 'rgb(198, 40, 40)');
+    [['Local workstation', []], ['Build machine', []], ['Conversation machine', ['+ Agents']], ['Agent VPS', ['+ Conversations']]]);
+  assert.equal(await page.locator('.environments .env-chip-missing').first().evaluate(tag => getComputedStyle(tag).backgroundColor), 'rgba(0, 0, 0, 0)');
   assert.equal(await page.locator('.environments .env-meta:not(.machine-capabilities)').count(), 0, 'machine addresses are not shown');
   // The explanation lives in the title's info icon once machines are listed.
   assert.match(await page.locator('.environments .env-info').getAttribute('title'), /Conversations: .*Agents: /);
@@ -339,17 +341,17 @@ try {
   assert.equal(await page.locator('.environments .env-row').first().locator('.env-icon > .env-dot').evaluate(dot => getComputedStyle(dot).backgroundColor), 'rgb(0, 200, 83)');
   assert.equal(await page.locator('.environments .env-row').first().locator('.env-icon').getAttribute('aria-label'), 'This computer: Connected');
   await page.locator('.environments').screenshot({ path: `${evidence}/machines-status-light.png` });
-  // Actions are always visible on the machine's name line, in solid color, and never cover the name.
+  // Actions sit in the overflow menu on the machine's name line and never cover the name.
   const buildRow = page.locator('.environments .env-row').filter({ hasText: 'Build machine' });
   await page.mouse.move(0, 0);
-  assert.equal(await buildRow.getByRole('button', { name: 'Reconnect Build machine' }).isVisible(), true);
+  assert.equal(await buildRow.getByRole('button', { name: 'Actions for Build machine…' }).isVisible(), true);
   const [nameBox, actionsBox] = [await buildRow.locator('.env-name span').first().boundingBox(), await buildRow.locator('.env-actions').boundingBox()];
   assert.ok(actionsBox.x >= nameBox.x + nameBox.width - 1 && Math.abs(actionsBox.y + actionsBox.height / 2 - (nameBox.y + nameBox.height / 2)) < 8, `actions sit beside the name: ${JSON.stringify([nameBox, actionsBox])}`);
-  // One remove per machine asks which capability to remove and describes each.
+  // One overflow menu per machine holds connection actions and asks which capability to remove.
   const both = page.locator('.environments .env-row').filter({ hasText: 'Build machine' });
-  await both.hover(); await both.getByRole('button', { name: 'Remove Build machine…' }).click();
+  await both.hover(); await both.getByRole('button', { name: 'Actions for Build machine…' }).click();
   const removeMenu = page.getByRole('menu', { name: 'Remove Build machine' });
-  assert.deepEqual(await removeMenu.getByRole('menuitem').evaluateAll(items => items.map(item => item.querySelector('strong')?.textContent)), ['Remove from VS Code', 'Remove agent access']);
+  assert.deepEqual(await removeMenu.getByRole('menuitem').evaluateAll(items => items.map(item => item.querySelector('strong')?.textContent)), ['Reconnect', 'Disable', 'Remove from VS Code', 'Remove agent access']);
   assert.match(await removeMenu.getByRole('menuitem', { name: /Remove agent access/ }).getAttribute('title'), /can no longer launch or drive threads/);
   assert.match(await removeMenu.getByRole('menuitem', { name: /Remove from VS Code/ }).getAttribute('title'), /Nothing is deleted on that machine/);
   await page.screenshot({ path: `${evidence}/machines-remove-menu.png` });
@@ -357,10 +359,10 @@ try {
   await removeMenu.getByRole('menuitem', { name: 'Remove agent access', exact: true }).click();
   await page.waitForFunction(() => window.__requests.some(request => request.method === 'unlinkPeer' && request.params.environmentId === 'both'));
   const vps = page.locator('.environments .env-row').filter({ hasText: 'Agent VPS' });
-  await vps.hover(); await vps.getByRole('button', { name: 'Remove Agent VPS…' }).click();
+  await vps.hover(); await vps.getByRole('button', { name: 'Actions for Agent VPS…' }).click();
   assert.deepEqual(await page.getByRole('menu', { name: 'Remove Agent VPS' }).getByRole('menuitem').evaluateAll(items => items.map(item => item.querySelector('strong')?.textContent)), ['Remove agent access']);
   await page.keyboard.press('Escape');
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Remove Agent VPS…', 'Escape returns focus to the remove button');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Actions for Agent VPS…', 'Escape returns focus to the actions button');
   // Present repositories have no project action; a connected machine missing it gets a green triangle.
   await page.evaluate(() => window.__replace({ projectMachines: { title: 't3-vscode', present: ['both'], targets: [{ environmentId: 'conversations', label: 'Conversation machine', available: true, defaultDestination: '~/code/t3-vscode' }], clones: [], cloneSource: { title: 't3-vscode', sshUrl: 'git@github.com:busFred/t3-vscode.git', httpsUrl: 'https://github.com/busFred/t3-vscode.git', protocol: 'ssh' } } }));
   await page.locator('.environments .env-project-missing').waitFor();
@@ -370,8 +372,8 @@ try {
   const missingProjectRow = page.locator('.environments .env-row').filter({ hasText: 'Conversation machine' });
   assert.match(await missingProjectRow.locator('.env-project-missing title').textContent(), /t3-vscode is not on Conversation machine.*Add t3-vscode to Conversation machine button/);
   assert.equal(await missingProjectRow.locator('.env-project-missing').evaluate(icon => getComputedStyle(icon).color), 'rgb(0, 130, 54)');
-  assert.equal(await page.locator('.environments summary .env-project-missing').count(), 0, 'Missing repositories never change the collapsed-title icon');
-  assert.equal(await page.locator('.environments summary .env-dot').evaluate(dot => getComputedStyle(dot).backgroundColor), 'rgb(0, 200, 83)');
+  assert.equal(await page.locator('#machines-tab .env-project-missing').count(), 0, 'Missing repositories never change the Machines tab dot');
+  assert.equal(await page.locator('#machines-tab .env-dot').evaluate(dot => getComputedStyle(dot).backgroundColor), 'rgb(0, 200, 83)');
   // Connection problems take priority over repository availability.
   await page.evaluate(() => window.__replace({ environments: { ...window.__state.environments, rows: window.__state.environments.rows.map(row => row.environmentId === 'conversations' ? { ...row, status: 'reconnecting' } : row) } }));
   await missingProjectRow.locator('.env-icon > .env-dot.warn').waitFor();
@@ -446,7 +448,7 @@ try {
   await worktreeMachines.nth(0).locator(':scope > details > details > summary strong').nth(1).waitFor();
   assert.deepEqual(await worktreeMachines.nth(0).locator(':scope > details > details > summary strong').allTextContents(), ['t3-vscode', 'notes']);
   await page.screenshot({ path: `${evidence}/worktrees-machines-multiroot.png` });
-  await page.getByRole('tab', { name: 'Sessions' }).click();
+  await page.getByRole('tab', { name: 'Machines' }).click();
   await page.evaluate(({ projects, threads }) => window.__replace({ projects, threads, worktrees: undefined, machineCheckouts: undefined }), { projects: savedProjects, threads: savedThreads });
   const localMachine = page.locator('.environments .env-row').filter({ hasText: 'Local workstation' });
   assert.equal(await localMachine.getByRole('button', { name: /agent access/ }).count(), 0);
@@ -462,14 +464,14 @@ try {
   assert.equal(await page.getByLabel('Let agents use it', { exact: true }).isChecked(), true);
   await page.screenshot({ path: `${evidence}/machines-add.png` });
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  // Section titles stay on screen however long the lists are; the Machines list height is adjustable.
+  // Section headers and tab bar stay pinned on screen however long the Machines list is.
   await page.evaluate(() => window.__replace({ environments: { local: { label: "Local workstation", host: "localhost" }, indicator: "ok", rows: Array.from({ length: 40 }, (_, index) => ({ environmentId: `machine-${index}`, label: `Machine ${index}`, host: `machine-${index}.example`, status: "connected", expiresAt: null, ignored: false })) } }));
   if (!await page.locator('.account-usage').evaluate(element => element.open)) await page.locator('.account-usage > summary').click();
   const titlesOnScreen = async () => {
     const viewport = page.viewportSize();
-    for (const target of [page.locator('.account-usage > summary'), page.locator('.environments > summary'), page.getByRole('tab', { name: 'Sessions' })]) {
+    for (const target of [page.locator('.account-usage > summary'), page.getByRole('tab', { name: 'Sessions' }), page.locator('#machines-tab')]) {
       const box = await target.boundingBox();
-      assert.ok(box && box.y >= 0 && box.y + box.height <= viewport.height + 0.5 && box.height >= 18, `section title off screen at ${viewport.height}px: ${JSON.stringify(box)} ${await page.evaluate(() => JSON.stringify([...document.querySelectorAll('.sidebar-front, .sidebar-front > *')].map(element => [element.className, Math.round(element.getBoundingClientRect().height), getComputedStyle(element).minHeight, getComputedStyle(element).display])))}`);
+      assert.ok(box && box.y >= 0 && box.y + box.height <= viewport.height + 0.5 && box.height >= 18, `section title off screen at ${viewport.height}px: ${JSON.stringify(box)}`);
     }
   };
   for (const height of [820, 420, 260]) {
@@ -481,30 +483,7 @@ try {
     await titlesOnScreen();
   }
   await page.setViewportSize({ width: 360, height: 820 });
-  const separator = page.getByRole('separator', { name: 'Resize machines list' });
-  const listHeight = () => page.locator('.environments').evaluate(element => element.getBoundingClientRect().height);
-  const before = await listHeight();
-  // A click without movement keeps the automatic (capped) height; arrow keys start from the visible height.
-  await separator.click();
-  assert.equal(await page.locator('.environments').getAttribute('data-sized'), null);
-  assert.ok(Math.abs(await listHeight() - before) <= 1, 'clicking the separator does not resize the list');
-  await separator.press('ArrowUp');
-  assert.ok(Math.abs(await listHeight() - (before - 20)) <= 2, `ArrowUp shrinks from the visible height: ${before} -> ${await listHeight()}`);
-  await separator.focus(); await separator.press('Home');
-  assert.equal(await page.locator('.environments').getAttribute('data-sized'), 'true');
-  assert.ok(await listHeight() < before && await listHeight() <= 22 + 60 + 2, 'Home shrinks the machines list to its minimum');
-  for (let index = 0; index < 5; index++) await separator.press('ArrowDown');
-  assert.ok(Math.abs(await listHeight() - (22 + 160)) <= 2, `arrow keys grow the list in 20 px steps: ${await listHeight()}`);
-  const box = await separator.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + 3); await page.mouse.down(); await page.mouse.move(box.x + box.width / 2, box.y + 103, { steps: 4 }); await page.mouse.up();
-  assert.ok(Math.abs(await listHeight() - (22 + 260)) <= 3, `dragging resizes the list: ${await listHeight()}`);
-  await titlesOnScreen();
   await page.screenshot({ path: `${evidence}/sections-pinned.png` });
-  await separator.press('End'); await titlesOnScreen();
-  await separator.dblclick();
-  assert.equal(await page.locator('.environments').getAttribute('data-sized'), null);
-  // Per-account usage and machine rows stay compact.
-  await separator.dblclick();
   await page.evaluate(() => {
     const at = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString();
     const account = (email, values) => ({ id: `${email}.json`, driver: "claudeAgent", email, plan: "Claude Subscription", usageLimits: { checkedAt: at(0), windows: [
@@ -747,9 +726,9 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   assert.match(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), /^Compare here!\[clipboard\.png\]\(t3-context:\/\/v1\/image\/image_[a-z0-9_-]+\) then explain\.$/);
   // Regression guard: undo removes a pasted image reference as one native step, and redo restores it.
   const pastedText = await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue();
-  await page.getByRole('textbox', { name: 'Message', exact: true }).press('Control+z');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).press('ControlOrMeta+z');
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value === 'Compare here then explain.', null, { timeout: 3000 }).catch(async () => { throw new Error(`Ctrl+Z after pasting an image left ${JSON.stringify(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue())}`); });
-  await page.getByRole('textbox', { name: 'Message', exact: true }).press('Control+y');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).press((process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y'));
   await page.waitForFunction(value => document.querySelector('textarea[aria-label="Message"]').value === value, pastedText, { timeout: 3000 });
   // A plain click only moves the caret, so an image reference can be retyped by hand; Ctrl+click edits its caption.
   await page.getByRole('textbox', { name: 'Message', exact: true }).evaluate(element => { element.setSelectionRange(30, 30); element.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
@@ -765,7 +744,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await caption.getByRole('textbox', { name: 'Image caption', exact: true }).fill('Training chart');
   await caption.getByRole('button', { name: 'Save', exact: true }).click();
   assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), beforeCaption.replace('[clipboard.png]', '[Training chart]'));
-  await page.getByRole('textbox', { name: 'Message', exact: true }).press('Control+z');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).press('ControlOrMeta+z');
   assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), beforeCaption, 'Caption edit is one native undo step');
   await page.getByRole('textbox', { name: 'Message', exact: true }).evaluate(input => input.setSelectionRange(input.value.length, input.value.length));
   await page.getByRole('button', { name: 'Attach files', exact: true }).click();
@@ -786,7 +765,7 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   // The caret must already sit after the reference, before the next paint. Asserting only the final
   // text would also pass if it were never restored, because Control+End moves to the end anyway.
   assert.equal(await page.evaluate(() => { const input = document.querySelector('textarea'); return input.selectionStart === input.value.indexOf(')', input.value.indexOf('![this result](')) + 1; }), true, 'Pasting leaves the caret after the inserted reference');
-  await page.getByRole('textbox', { name: 'Message', exact: true }).press('Control+End');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
   await page.getByRole('textbox', { name: 'Message', exact: true }).pressSequentially(' More context.');
   await page.waitForFunction(() => !document.querySelector('.composer-attachment .attachment-state')?.textContent.includes('Uploading'));
   assert.match(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), /^Compare !\[this result\]\(t3-context:\/\/v1\/image\/image_[a-z0-9_-]+\), then explain\. More context\.$/);
@@ -1150,10 +1129,10 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   const inserted = await mainMessage.inputValue();
   assert.match(inserted, /t3-context:\/\/v1\/thread\//);
   await main.screenshot({ path: `${evidence}/side-chat-chip.png` });
-  await mainMessage.press("Control+z");
+  await mainMessage.press("ControlOrMeta+z");
   assert.equal(await mainMessage.inputValue(), "Use this");
   await chip.waitFor({ state: "hidden" });
-  await mainMessage.press("Control+y");
+  await mainMessage.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y"));
   assert.equal(await mainMessage.inputValue(), inserted);
   await chip.waitFor();
   await main.getByRole("button", { name: "Send message", exact: true }).click();
@@ -1165,9 +1144,9 @@ Escaped delimiters \(\alpha+\beta\) and \[\int_0^1 x^2\,dx=\frac{1}{3}\].`;
   await main.screenshot({ path: `${evidence}/side-chat-mentions.png` });
   await mention.click();
   const mentioned = await mainMessage.inputValue();
-  await mainMessage.press("Control+z");
+  await mainMessage.press("ControlOrMeta+z");
   assert.equal(await mainMessage.inputValue(), "Read @check");
-  await mainMessage.press("Control+y");
+  await mainMessage.press((process.platform === "darwin" ? "Meta+Shift+z" : "Control+y"));
   assert.equal(await mainMessage.inputValue(), mentioned);
   await main.evaluate(record => {
     const sent = window.__fixtures.user;

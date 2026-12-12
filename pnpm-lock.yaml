@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  effect: 4.2.0
+  effect: 4.1.6
 
 patchedDependencies:
   '@legendapp/list@3.3.5': 5de1e981072a37b59dfa8d4fe241f9c802257d1ab21d44e809cbc73b8c0bbfe9
@@ -36,8 +36,8 @@ importers:
         specifier: 3.4.16
         version: 3.4.16
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
       katex:
         specifier: 0.16.25
         version: 0.16.25
@@ -178,8 +178,8 @@ importers:
         specifier: 2.25.0
         version: 2.25.0
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
       gt-i18n:
         specifier: 2.0.0-samsara.15
         version: 2.0.0-samsara.15(typescript@5.9.3)
@@ -196,8 +196,8 @@ importers:
   vendor/contracts:
     dependencies:
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/issue-tracker-linear:
     dependencies:
@@ -214,8 +214,8 @@ importers:
         specifier: workspace:*
         version: link:../provider-core
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/provider-core:
     dependencies:
@@ -223,8 +223,8 @@ importers:
         specifier: workspace:*
         version: link:../contracts
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/provider-cursor:
     dependencies:
@@ -235,8 +235,8 @@ importers:
         specifier: workspace:*
         version: link:../provider-core
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/provider-fx:
     dependencies:
@@ -247,8 +247,8 @@ importers:
         specifier: workspace:*
         version: link:../provider-core
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/provider-kiro:
     dependencies:
@@ -259,8 +259,8 @@ importers:
         specifier: workspace:*
         version: link:../provider-core
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/provider-muse:
     dependencies:
@@ -271,8 +271,8 @@ importers:
         specifier: workspace:*
         version: link:../provider-core
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/provider-opencode:
     dependencies:
@@ -283,8 +283,8 @@ importers:
         specifier: workspace:*
         version: link:../provider-core
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/provider-pi:
     dependencies:
@@ -295,8 +295,8 @@ importers:
         specifier: workspace:*
         version: link:../provider-core
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/secret-provider-core:
     dependencies:
@@ -304,8 +304,8 @@ importers:
         specifier: workspace:*
         version: link:../contracts
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/secret-provider-definitions:
     dependencies:
@@ -325,8 +325,8 @@ importers:
         specifier: workspace:*
         version: link:../secret-provider-core
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/shared:
     dependencies:
@@ -340,8 +340,8 @@ importers:
         specifier: workspace:*
         version: link:../contracts
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
       get-east-asian-width:
         specifier: ^1.6.0
         version: 1.7.0
@@ -427,8 +427,8 @@ importers:
         specifier: workspace:*
         version: link:../source-control-core
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/source-control-core:
     dependencies:
@@ -439,8 +439,8 @@ importers:
         specifier: workspace:*
         version: link:../shared
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/source-control-cursor-origin:
     dependencies:
@@ -502,8 +502,8 @@ importers:
         specifier: workspace:*
         version: link:../source-control-core
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.1.6
+        version: 4.1.6
 
   vendor/source-control-github:
     dependencies:
@@ -2161,6 +2161,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -2178,8 +2179,8 @@ packages:
     resolution: {integrity: sha512-UgGlf8IW75je7HZjNDpJdCv4cGJWIi6yumFdZ0R7A8/CIhQiWUjyGLCxdHpd8bmyD1gnkfUNK0oeOXqUS2cpfQ==}
     engines: {ecmascript: '>= es5', node: '>=4'}
 
-  effect@4.2.0:
-    resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
+  effect@4.1.6:
+    resolution: {integrity: sha512-P3CxMsdcSCle/7/FnPILd9GJkNqGtduKam2LX9Xsb8LoOjmeQ9Kmsuh16JwtIthaxLyiTCOzUUt+PZsXIohl+A==}
 
   electron-to-chromium@1.5.444:
     resolution: {integrity: sha512-5ss/uJfoDYDHT0lfJzT6FbcskIzROIOPf0BbbFkGcvDzoJU7i//9GDrwwIHQVmIsrAGiF3ihpADBRIsrEFt1rQ==}
@@ -4797,7 +4798,7 @@ snapshots:
     dependencies:
       version-range: 4.15.0
 
-  effect@4.2.0: {}
+  effect@4.1.6: {}
 
   electron-to-chromium@1.5.444: {}
 

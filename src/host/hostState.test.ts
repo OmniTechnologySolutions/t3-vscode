@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { CommandId, ProviderInstanceId, ProviderDriverKind, ThreadId, ProjectId, TurnItemId, EventId, RuntimeRequestId, NodeId, ProviderSessionId, type OrchestrationV2ThreadStreamItem, type OrchestrationV2TurnItem, type OrchestrationV2ProjectedTurnItem, type OrchestrationV2RuntimeRequest } from "@t3tools/contracts";
 import { v2Now, v2Project, v2ThreadShell, v2Projection } from "../../vendor/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { HostState, type HostTransport } from "./hostState.js";
@@ -242,7 +242,7 @@ test("Servers without Scratch prompt for a folder and create the project before 
   assert.equal(picks, 1);
   assert.equal(client.scratchCalls, 0);
   assert.equal(client.projectCreates, 1);
-  assert.equal(host.snapshot().projects[0]?.workspaceRoot, "/tmp/chosen-folder");
+  assert.equal(host.snapshot().projects[0]?.workspaceRoot, resolve("/tmp/chosen-folder"));
   const created = client.commands.find((command) => command.type === "thread.create");
   assert.equal(created?.projectId, "workspace-project");
   assert.equal(client.commands.findLast((command) => command.type === "message.dispatch")?.threadId, created?.threadId);
