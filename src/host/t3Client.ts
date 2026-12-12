@@ -39,6 +39,12 @@ import { serverVersionSupported, unsupportedServerMessage } from "../shared/serv
 import { readCheckpointFiles, readCheckpointDiff } from "./checkpointFiles.js";
 
 export type Subscription = () => Promise<void>;
+/** A server's HTTP origin as the matching WebSocket origin: https: becomes wss:, http: becomes ws:. */
+export function webSocketBaseUrl(origin: string): string {
+  const url = new URL(origin);
+  if (url.protocol === "https:") url.protocol = "wss:"; else if (url.protocol === "http:") url.protocol = "ws:";
+  return url.toString();
+}
 const services = Layer.mergeAll(FetchHttpClient.layer, Socket.layerWebSocketConstructorGlobal);
 type Services = Scope.Scope | HttpClient.HttpClient | Socket.WebSocketConstructor;
 const threadId = Schema.decodeUnknownSync(ThreadId);
@@ -67,12 +73,15 @@ export class T3Client {
       const clientMetadata = { label: "VS Code", deviceType: "desktop" } as const;
       const proof = auth.proof;
       // A key-bound ticket also needs a proof on the upgrade, which rides in the socket URL.
+      // The socket base must use ws:/wss:. The DPoP upgrade proof is signed for https: only when the base is wss:,
+      // so an https: base signed http://…/ws and every paired machine refused the upgrade (401).
+      const wsBaseUrl = webSocketBaseUrl(server.origin);
       const socketUrl = new URL(await this.run(auth.scheme === "DPoP" && proof
         ? RemoteAuth.resolveRemoteDpopWebSocketConnectionUrl({
-          httpBaseUrl: server.origin, wsBaseUrl: server.origin, accessToken: access.token, clientMetadata,
+          httpBaseUrl: server.origin, wsBaseUrl, accessToken: access.token, clientMetadata,
           createProof: (input) => Effect.promise(() => proof(input.method, input.url, input.accessToken)),
         })
-        : RemoteAuth.resolveRemoteWebSocketConnectionUrl({ httpBaseUrl: server.origin, wsBaseUrl: server.origin, bearerToken: access.token, clientMetadata })));
+        : RemoteAuth.resolveRemoteWebSocketConnectionUrl({ httpBaseUrl: server.origin, wsBaseUrl, bearerToken: access.token, clientMetadata })));
       socketUrl.searchParams.set("orchestrationProtocol", "2");
       const session = await this.run(Effect.gen(function* () {
         const factory = yield* Rpc.make({ usageLimitSources: true, usageLimitsCommand: true });
