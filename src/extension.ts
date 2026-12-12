@@ -41,7 +41,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const home = resolveT3Home(config.get<string>("t3Home"));
   const serverStartupHint = context.extensionMode === vscode.ExtensionMode.Development
     && resolve(home) === `/tmp/t3-vscode-dev-${basename(context.extensionUri.fsPath)}`
-    ? "This F5 session uses an isolated development server. In the original VS Code window, run Terminal → Run Task → T3 VSCode: start isolated server. Leave its terminal running, then retry the connection."
+    ? "This F5 session uses an isolated development server. In the original VS Code window, run Terminal → Run Task → Omni for T3 Code: start isolated server. Leave its terminal running, then retry the connection."
     : undefined;
 
   // Paired remote machines are shared by every profile through SecretStorage.
@@ -53,7 +53,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       return catalog.updateToken(record, await renewDpopToken(record, key));
     },
   });
-  const output = vscode.window.createOutputChannel("T3 VSCode", { log: true });
+  const output = vscode.window.createOutputChannel("Omni for T3 Code", { log: true });
   context.subscriptions.push(output);
   client.onRemoteError = ({ label, httpBaseUrl, reason }) => { output.warn(`[remote] ${label} (${httpBaseUrl}): ${reason}`); };
   const environmentControls = registerEnvironmentCommands({ catalog, client, localEnvironmentId: () => hostState?.snapshot().environment?.environmentId });
@@ -115,7 +115,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const signature = linkedMachinesSignature(client);
     if (signature !== linkSignature) { linkSignature = signature; void linkedMachines.refresh(); }
     for (const thread of notifications.update(state)) {
-      void vscode.window.showInformationMessage(`T3 VSCode: "${thread.title || "Untitled session"}" needs ${thread.pendingRuntimeRequest?.kind === "user_input" ? "your input" : "your approval"}.`, "Open session").then(async (choice) => {
+      void vscode.window.showInformationMessage(`Omni for T3 Code: "${thread.title || "Untitled session"}" needs ${thread.pendingRuntimeRequest?.kind === "user_input" ? "your input" : "your approval"}.`, "Open session").then(async (choice) => {
         if (choice !== "Open session" || !hostState?.snapshot().threads.some((item) => item.id === thread.id)) return;
         try { await provider.openSession(thread.id); }
         catch (cause) { await vscode.window.showErrorMessage(String(cause)); }
@@ -139,7 +139,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("t3-vscode.showUsage", (accountKey?: string) => provider.showUsage(accountKey)),
     // Refreshes every provider's figures now, rather than waiting for the interval or a connect.
     vscode.commands.registerCommand("t3-vscode.refreshUsage", async () => {
-      if (!hostState) { await vscode.window.showInformationMessage("T3 VSCode is not connected yet."); return; }
+      if (!hostState) { await vscode.window.showInformationMessage("Omni for T3 Code is not connected yet."); return; }
       try { await hostState.refreshUsage(); }
       catch (cause) { await vscode.window.showWarningMessage(`Could not refresh usage: ${cause instanceof Error ? cause.message : String(cause)}`); }
     }),
@@ -152,7 +152,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("t3-vscode.settings", showSettings),
     vscode.commands.registerCommand("t3-vscode.insertReference", async () => {
       const editor = vscode.window.activeTextEditor;
-      if (!editor) { await vscode.window.showInformationMessage("Select text in a file to reference it in T3 VSCode."); return; }
+      if (!editor) { await vscode.window.showInformationMessage("Select text in a file to reference it in Omni for T3 Code."); return; }
       try { await provider.insertReference(editorReference(editor, vscode.workspace.getWorkspaceFolder(editor.document.uri)?.uri.fsPath)); }
       catch (cause) { await vscode.window.showErrorMessage(String(cause)); }
     }),

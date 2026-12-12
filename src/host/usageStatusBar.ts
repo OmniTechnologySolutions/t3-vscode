@@ -54,7 +54,7 @@ export class UsageStatusBar implements vscode.Disposable {
       const siblings = meters.filter((other) => other.account.brand === account.brand);
       const alias = siblings.length > 1 ? ` ${siblings.findIndex((other) => other.account === account) + 1}` : "";
       const text = meterText(account, windows);
-      item.name = `T3 VSCode · ${group ? groupTitle(group) : account.label}`;
+      item.name = `Omni for T3 Code · ${group ? groupTitle(group) : account.label}`;
       item.text = `$(t3-vscode-${account.brand})${alias} ${text}`;
       item.tooltip = this.tooltip(account, group, windows, usageNotices(state, account.driver));
       item.command = { command: "t3-vscode.showUsage", title: "Usage", arguments: [key] };
@@ -92,7 +92,7 @@ export class UsageStatusBar implements vscode.Disposable {
     if (pooled) for (const member of group.reporting) tooltip.appendText(`\n${usageAccountName(member)}: ${meterText(member, windows)}`);
     // Real failures keep their reason; API-key harnesses are already left out.
     for (const notice of notices) tooltip.appendText(`\n${notice}`);
-    tooltip.appendText("\n\nPercentages show remaining allowance. Click for account limits. To customize meters, open the Command Palette and run T3 VSCode: Configure Status Meters.");
+    tooltip.appendText("\n\nPercentages show remaining allowance. Click for account limits. To customize meters, open the Command Palette and run Omni for T3 Code: Configure Status Meters.");
     return tooltip;
   }
   async configure(): Promise<void> {
@@ -102,7 +102,7 @@ export class UsageStatusBar implements vscode.Disposable {
     const mode = await vscode.window.showQuickPick([
       { label: "$(layers) Pooled", description: "One meter per provider: average remaining, soonest reset", value: "pooled" as const },
       { label: "$(list-flat) Per account", description: "One meter for each account you choose", value: "perAccount" as const },
-    ].map((item) => ({ ...item, ...(item.value === current ? { detail: "Current" } : {}) })), { title: "T3 VSCode: Configure Status Meters (1/2)", placeHolder: "How should providers with several accounts appear in the status bar?" });
+    ].map((item) => ({ ...item, ...(item.value === current ? { detail: "Current" } : {}) })), { title: "Omni for T3 Code: Configure Status Meters (1/2)", placeHolder: "How should providers with several accounts appear in the status bar?" });
     if (!mode) return;
     const pinnedAccounts = new Set(config.get<ReadonlyArray<string>>("usage.pinnedAccounts", []));
     const pinnedProviders = new Set(config.get<ReadonlyArray<string>>("usage.pinnedProviders", []));
@@ -119,7 +119,7 @@ export class UsageStatusBar implements vscode.Disposable {
     const selected = await vscode.window.showQuickPick<Choice>([
       separator("Show"), { label: "$(arrow-swap) Follow the active conversation", description: "Use the provider of the focused chat", picked: config.get<boolean>("usage.followActiveConversation", true), key: "follow" },
       ...targets, separator("Windows"), ...windowChoices,
-    ], { canPickMany: true, title: "T3 VSCode: Configure Status Meters (2/2)", placeHolder: mode.value === "pooled" ? "Pin providers and choose windows" : "Pin accounts and choose windows", matchOnDescription: true });
+    ], { canPickMany: true, title: "Omni for T3 Code: Configure Status Meters (2/2)", placeHolder: mode.value === "pooled" ? "Pin providers and choose windows" : "Pin accounts and choose windows", matchOnDescription: true });
     if (!selected) return;
     if (!selected.some((item) => item.group === "window")) { void vscode.window.showWarningMessage("Choose at least one usage window for the status bar."); return; }
     const shown = selected.filter((item) => item.group === "show").map((item) => item.key!);

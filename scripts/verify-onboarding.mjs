@@ -70,7 +70,7 @@ export async function verifyOnboarding(page, evidence) {
       }
     }
 
-    const hint = "Run T3 VSCode: start isolated server in the original VS Code window.";
+    const hint = "Run Omni for T3 Code: start isolated server in the original VS Code window.";
     await replace({ phase: "no-server", home: "/tmp/t3-vscode-onboarding-fixture", connectionSetup: { ...isolated, startupHint: hint, problem: { kind: "missing-runtime" } } });
     await page.getByText(hint, { exact: true }).waitFor();
     assert.equal(await page.locator('.setup-service').count(), 0);

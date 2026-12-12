@@ -1,9 +1,9 @@
 {
-  "name": "t3-vscode",
-  "displayName": "T3 VSCode",
-  "description": "Alpha client for local T3 Code servers: workspace sessions, editor chat, rich messages and account usage.",
+  "name": "omni-t3",
+  "displayName": "Omni for T3 Code",
+  "description": "Alpha client for Omni T3 Code servers: workspace sessions, editor chat, rich messages and account usage.",
   "version": "0.3.16",
-  "publisher": "hungtienhuang",
+  "publisher": "omnitechsolutions",
   "repository": {
     "type": "git",
     "url": "https://github.com/OmniTechnologySolutions/t3-vscode.git"
@@ -23,7 +23,7 @@
       "activitybar": [
         {
           "id": "t3-sidebar",
-          "title": "T3 VSCode",
+          "title": "Omni for T3 Code",
           "icon": "resources/t3-icon.svg"
         }
       ]
@@ -33,7 +33,7 @@
         {
           "type": "webview",
           "id": "t3.webview",
-          "name": "T3 VSCode"
+          "name": "Omni for T3 Code"
         }
       ]
     },
@@ -41,89 +41,89 @@
       {
         "command": "t3-vscode.openInTab",
         "title": "Open New Chat in Editor Tab",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(add)"
       },
       {
         "command": "t3-vscode.newThread",
         "title": "New Thread",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(add)"
       },
       {
         "command": "t3-vscode.showUsage",
         "title": "Account & Usage",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(graph)"
       },
       {
         "command": "t3-vscode.showThreads",
         "title": "Sessions",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(history)"
       },
       {
         "command": "t3-vscode.threadActions",
         "title": "Thread Actions",
-        "category": "T3 VSCode"
+        "category": "Omni for T3 Code"
       },
       {
         "command": "t3-vscode.pair",
         "title": "Pair with T3 Server",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(plug)"
       },
       {
         "command": "t3-vscode.fontSettings",
         "title": "Font Settings",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(text-size)"
       },
       {
         "command": "t3-vscode.insertReference",
         "title": "Reference Editor Selection",
-        "category": "T3 VSCode"
+        "category": "Omni for T3 Code"
       },
       {
         "command": "t3-vscode.reconnect",
         "title": "Reconnect to T3 Server",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(refresh)"
       },
       {
         "command": "t3-vscode.addEnvironment",
         "title": "Add Environment from Pairing Link",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(remote)"
       },
       {
         "command": "t3-vscode.manageEnvironments",
         "title": "Manage Environments",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(server-environment)"
       },
       {
         "command": "t3-vscode.openWebUi",
         "title": "Open Web UI",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(globe)"
       },
       {
         "command": "t3-vscode.settings",
         "title": "Settings",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(gear)"
       },
       {
         "command": "t3-vscode.refreshUsage",
         "title": "Refresh Usage Meters",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(refresh)"
       },
       {
         "command": "t3-vscode.configureUsage",
         "title": "Configure Status Meters",
-        "category": "T3 VSCode",
+        "category": "Omni for T3 Code",
         "icon": "$(graph)"
       }
     ],
@@ -243,7 +243,7 @@
               "4:03:22 PM",
               "16:03:22"
             ],
-            "markdownDescription": "Time display everywhere T3 VSCode shows a time: messages, tooltips, previews and search results. Examples show the same local time."
+            "markdownDescription": "Time display everywhere Omni for T3 Code shows a time: messages, tooltips, previews and search results. Examples show the same local time."
           },
           "t3-vscode.dateFormat": {
             "type": "string",
@@ -275,7 +275,7 @@
             ],
             "default": "yyyy-MM-dd",
             "scope": "window",
-            "markdownDescription": "Date display everywhere T3 VSCode shows a date: messages, tooltips, previews and search results. Examples use April 5, 2017.",
+            "markdownDescription": "Date display everywhere Omni for T3 Code shows a date: messages, tooltips, previews and search results. Examples use April 5, 2017.",
             "order": 4
           }
         }
@@ -369,7 +369,7 @@
             "default": 600,
             "minimum": 0,
             "scope": "window",
-            "markdownDescription": "How often, in seconds, to refresh provider usage for the status bar meters while connected. Each wait adds up to 20% random jitter, so the default 600 means 600 to 720 seconds. Usage is also refreshed once when T3 VSCode connects. A refresh that falls due while a message is being sent or a response is running waits for the session to go idle, so it is far less likely to delay your messages; one is forced through once the meters are five intervals stale. Automatic refreshes also pause while no meter is displayed, and the waiting refresh runs as soon as one appears. Values from 1 to 14 are raised to 15; `0` disables periodic refresh. Changes apply immediately.",
+            "markdownDescription": "How often, in seconds, to refresh provider usage for the status bar meters while connected. Each wait adds up to 20% random jitter, so the default 600 means 600 to 720 seconds. Usage is also refreshed once when Omni for T3 Code connects. A refresh that falls due while a message is being sent or a response is running waits for the session to go idle, so it is far less likely to delay your messages; one is forced through once the meters are five intervals stale. Automatic refreshes also pause while no meter is displayed, and the waiting refresh runs as soon as one appears. Values from 1 to 14 are raised to 15; `0` disables periodic refresh. Changes apply immediately.",
             "order": 7,
             "included": false,
             "markdownDeprecationMessage": "Use `#t3-vscode.refresh.usageIntervalMinutes#` (in minutes). Explicit legacy values remain active until a usage override is set."
@@ -456,28 +456,28 @@
     ],
     "icons": {
       "t3-vscode-codex": {
-        "description": "T3 VSCode codex provider icon",
+        "description": "Omni for T3 Code codex provider icon",
         "default": {
           "fontPath": "./resources/provider-icons.woff",
           "fontCharacter": "\\E001"
         }
       },
       "t3-vscode-claude": {
-        "description": "T3 VSCode claude provider icon",
+        "description": "Omni for T3 Code claude provider icon",
         "default": {
           "fontPath": "./resources/provider-icons.woff",
           "fontCharacter": "\\E002"
         }
       },
       "t3-vscode-kimi": {
-        "description": "T3 VSCode kimi provider icon",
+        "description": "Omni for T3 Code kimi provider icon",
         "default": {
           "fontPath": "./resources/provider-icons.woff",
           "fontCharacter": "\\E003"
         }
       },
       "t3-vscode-other": {
-        "description": "T3 VSCode other provider icon",
+        "description": "Omni for T3 Code other provider icon",
         "default": {
           "fontPath": "./resources/provider-icons.woff",
           "fontCharacter": "\\E004"

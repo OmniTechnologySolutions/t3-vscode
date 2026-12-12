@@ -28,7 +28,7 @@ const copy: Record<ConnectionProblem["kind"], { title: string; description: stri
   "missing-runtime": { title: "Connect to T3 Code", description: "Start T3 Code on this computer to bring your conversations into VS Code.", notice: "No running server found", detail: "T3 may already be installed. A running server is needed to connect.", stage: "Find a local server" },
   "server-stopped": { title: "Your T3 server has stopped", description: "Start it again to reconnect to your conversations.", notice: "The last server is no longer running", detail: "The process recorded in this T3 directory has stopped.", stage: "Find a local server" },
   unreachable: { title: "T3 isn’t responding", description: "A local server is recorded, but its connection check did not complete.", notice: "Could not reach the recorded server", detail: "The server may still be starting or may need attention.", stage: "Check the server" },
-  incompatible: { title: "This T3 server isn’t compatible", description: "T3 Code and this extension need compatible versions to connect.", notice: "The server uses a different connection protocol", detail: "Check the versions of T3 Code and T3 VSCode before retrying.", stage: "Check compatibility" },
+  incompatible: { title: "This T3 server isn’t compatible", description: "T3 Code and this extension need compatible versions to connect.", notice: "The server uses a different connection protocol", detail: "Check the versions of T3 Code and Omni for T3 Code before retrying.", stage: "Check compatibility" },
   "cli-missing": { title: "T3 is running. Pairing needs attention.", description: "VS Code found your server but could not create its connection credential.", notice: "The t3 command could not be found", detail: "The command must be available to the VS Code extension host.", stage: "Pair with the server" },
   pairing: { title: "T3 is running. Pairing needs attention.", description: "VS Code found your server but could not create its connection credential.", notice: "Automatic pairing did not complete", detail: "Check the connection details, then try pairing again.", stage: "Pair with the server" },
   connection: { title: "Connection interrupted", description: "VS Code could not finish connecting to T3 Code.", notice: "The connection did not complete", detail: "Check the details below, then reconnect or pair again.", stage: "Connect to the server" },
@@ -45,7 +45,7 @@ export function ServerSetup({ state }: { readonly state: HostStateSnapshot }) {
   const firstTime = kind === "missing-runtime" && !setup?.startupHint;
 
   return <main className="server-setup">
-    <header className="setup-brand"><T3VSCodeIcon width={30} height={30} aria-hidden="true" /><strong>T3 VSCode</strong><span className="setup-connection-state">Not connected</span></header>
+    <header className="setup-brand"><T3VSCodeIcon width={30} height={30} aria-hidden="true" /><strong>Omni for T3 Code</strong><span className="setup-connection-state">Not connected</span></header>
     <div className="setup-heading"><h1>{message.title}</h1><p>{message.description}</p></div>
     <div className="setup-notice"><InfoIcon size={17} aria-hidden="true" /><div><strong>{message.notice}</strong><p>{message.detail}</p><div className="setup-home"><span>T3 directory</span><code>{state.home}</code><button className="text-button" onClick={() => { void run("openSettings"); }}>Change</button></div></div></div>
 

@@ -77,7 +77,7 @@ if (process.argv.includes("--seed")) {
   const git = (args: string[], env: Record<string, string> = {}) => exec("git", ["-C", workspace, ...args], { env: { ...process.env, ...env }, encoding: "utf8" }).then(result => result.stdout.trim());
   await git(["rev-parse", "--git-dir"]).catch(async () => {
     await git(["init", "--quiet"]);
-    await git(["config", "user.name", "T3 VSCode fixture"]); await git(["config", "user.email", "fixture@example.invalid"]);
+    await git(["config", "user.name", "Omni for T3 Code fixture"]); await git(["config", "user.email", "fixture@example.invalid"]);
   });
   let credential: Parameters<ConstructorParameters<typeof HostState>[0]["credentials"]["save"]>[0] | null = null;
   const host = new HostState({ home, workspaceRoots: () => [workspace], credentials: { get: async () => credential, save: async value => { credential = value; }, clear: async () => { credential = null; } } }, new T3Client());

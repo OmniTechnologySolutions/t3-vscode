@@ -84,7 +84,7 @@ export function App() {
   const sidebar = document.body.dataset.surface === "sidebar";
   if (sidebar && state?.phase === "ready") lastSidebarState.current = state;
   let content;
-  if (!state) content = <StatusView title="Opening T3 VSCode…" detail="Connecting to the extension host." />;
+  if (!state) content = <StatusView title="Opening Omni for T3 Code…" detail="Connecting to the extension host." />;
   else if (state.phase === "ready") content = document.body.dataset.surface === "sidebar" ? <SidebarView navigationRequest={navigationRequest} taskRequest={taskRequest} state={state} usageRequest={usageRequest} /> : document.body.dataset.surface === "task" ? <TaskEditorPanel state={state} request={taskRequest} /> : <ChatView state={state} />;
   else if (state.phase === "no-server" || state.phase === "error") content = <ServerSetup state={state} />;
   else content = <StatusView

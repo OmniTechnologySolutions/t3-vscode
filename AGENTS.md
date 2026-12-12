@@ -1,4 +1,4 @@
-# T3 VSCode development
+# Omni for T3 Code development
 
 - Keep [docs/feature-history.md](docs/feature-history.md) current whenever a feature is introduced, changed or removed. Maintain its linked overview table and add concise versioned entries under the affected feature; verify historical release versions from Git rather than guessing.
 - **Protected behavior: native undo in the composer.** Ctrl+Z/Ctrl+Y after typing, pasting an image (real OS clipboard), quoting a conversation (first and repeated) and adding an editor reference must each undo/redo exactly one step, in a new chat tab and in a session tab opened from Sessions. It has regressed repeatedly (v0.1.21, v0.2.4, and again until v0.3.10) because browser harnesses cannot reproduce VS Code's `execCommand('paste')` and key routing. Rules:
