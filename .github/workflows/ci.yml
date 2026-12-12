@@ -46,3 +46,18 @@ jobs:
       - run: pnpm exec playwright-core install chromium
       - run: node --import tsx scripts/verify-views.ts
       - run: node scripts/verify-ui.mjs
+      - name: Install VS Code and Xvfb for the real-VS-Code check
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb
+          curl -fsSL -o /tmp/code.deb "https://update.code.visualstudio.com/latest/linux-deb-x64/stable"
+          sudo apt-get install -y /tmp/code.deb
+      - name: Review agent changes in real VS Code
+        run: node scripts/verify-agent-review.mjs
+        env:
+          T3_VSCODE_UI_EVIDENCE: ${{ runner.temp }}/agent-review
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-review-evidence
+          path: ${{ runner.temp }}/agent-review

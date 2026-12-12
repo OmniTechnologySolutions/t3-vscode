@@ -28,6 +28,9 @@ import { resolveMessageNavigation } from "./shared/messageNavigation.js";
 import { FONT_SIZE_KEYS, resolveAppearance, type AppearanceSettings } from "./shared/appearance.js";
 import { editorReference } from "./host/editorReference.js";
 import { registerNativeDiff } from "./host/nativeDiff.js";
+import { AgentReviewTracker } from "./host/agentReviewTracker.js";
+import { AgentReviewView } from "./host/agentReviewView.js";
+import { execGit } from "./host/checkpointRestore.js";
 import { readRefreshSettings, UsageStatusBar } from "./host/usageStatusBar.js";
 import { InputNotificationTracker } from "./host/inputNotifications.js";
 import { TaskOriginStore } from "./host/taskOrigins.js";
@@ -63,7 +66,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push({ dispose: () => linkedMachines.dispose() });
   const modelPreferences = new ModelPreferenceStore(context.globalState);
   const taskOrigins = new TaskOriginStore(context.globalState);
-  hostState = new HostState({ draftStore: new ComposerDraftStore(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "composer-drafts", createHash("sha256").update(home).digest("hex").slice(0, 24))), home, serverStartupHint, credentials: new SecretCredentialStore(context.secrets),
+  // Review of agent changes: the tracker records finished local turns, the view lists and acts on them.
+  let agentReview: AgentReviewView | undefined;
+  const reviewTracker = new AgentReviewTracker({
+    findTurnBaseline: (cwd, threadId, messageId) => client.findTurnBaseline(cwd, threadId, messageId),
+    getSavedTurnDiff: (input) => client.getSavedTurnDiff(input),
+  }, execGit, (threadId) => { void agentReview?.trackerChanged(threadId); }, (error) => output.warn(`[agent changes] ${error instanceof Error ? error.message : String(error)}`));
+  hostState = new HostState({ onLocalThreadProjection: (projection) => reviewTracker.observe(projection), onReviewCleared: (threadId) => reviewTracker.forget(threadId),
+    draftStore: new ComposerDraftStore(resolve((context.storageUri ?? context.globalStorageUri).fsPath, "composer-drafts", createHash("sha256").update(home).digest("hex").slice(0, 24))), home, serverStartupHint, credentials: new SecretCredentialStore(context.secrets),
     // The Sessions sidebar renders no transcript, so it is not built or pushed for that view.
     rendersTranscript: (viewId: string) => viewId !== SIDEBAR_VIEW_ID,
     worktreeRefreshMinutes: () => readRefreshSettings().worktreeIntervalMinutes,
@@ -106,6 +116,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     addMachine: (input) => environmentControls.addMachine(input),
     environmentAction: (action, environmentId) => environmentControls.environmentAction(action, environmentId),
   });
+  agentReview = new AgentReviewView(reviewTracker, { checkoutBusy: (cwd) => hostState?.checkoutBusy(cwd) ?? false, latestCheckpointRef: (threadId, cwd) => hostState?.latestCheckpointRef(threadId, cwd) ?? Promise.resolve(null) });
+  context.subscriptions.push(agentReview);
   provider = new T3WebviewProvider(context.extensionUri, registry, bridge, hostState, context.workspaceState);
   const notifications = new InputNotificationTracker();
   let linkSignature = "";
