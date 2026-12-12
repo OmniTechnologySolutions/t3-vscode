@@ -1202,3 +1202,4 @@ body:has(.image-caption-editor) .visual-expanded { z-index: 130; }
 .env-chip-missing { border: 1px dashed var(--border); background: transparent; color: var(--primary); cursor: pointer; font: inherit; font-size: .625rem; }
 .env-chip-missing:hover:not(:disabled) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); }
 .env-chip-missing:disabled { opacity: .55; cursor: default; }
+.env-chip-auto { border: 1px solid var(--border); background: transparent; color: var(--muted-foreground); }

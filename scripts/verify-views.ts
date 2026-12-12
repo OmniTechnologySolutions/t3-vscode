@@ -1,6 +1,7 @@
 /** Built webview + real HostState/BridgeHandler, shared across three pages; no VS Code launch or live T3 service. */
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { chromium, type Page } from "playwright-core";
 import { BridgeHandler, WebviewRegistry } from "../src/host/bridge.js";
@@ -227,7 +228,8 @@ async function checkSessionFind(second: Page, third: Page, selectInView: (page: 
 try {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address(); assert.ok(address && typeof address !== "string");
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true, args: ["--no-sandbox"] });
+  const chromiumExecutable = process.env.CHROMIUM_PATH ?? (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined);
+  browser = await chromium.launch({ ...(chromiumExecutable ? { executablePath: chromiumExecutable } : {}), headless: true, args: ["--no-sandbox"] });
   const pages = await Promise.all(["tab-one", "tab-two", "tab-three"].map(async (id) => {
     const page = await browser!.newPage({ viewport: { width: 1280, height: 850 } });
     page.on("pageerror", (error) => errors.push(error.message));
@@ -657,7 +659,7 @@ try {
   assert.equal(await manager.getByRole("menuitemradio", { name: "Enabled", exact: true }).getAttribute("aria-checked"), "true");
   await manager.screenshot({ path: `${evidence}/thread-menu-submenu.png` });
   await manager.getByRole("menuitem", { name: "Snooze", exact: true }).hover();
-  await snoozeMenu.getByRole("menuitem").first().click();
+  await snoozeMenu.getByRole("menuitem", { name: /1 hour/i }).click();
   await manager.getByRole("navigation", { name: "Active conversations" }).getByRole("button", { name: "Renamed through history", exact: true }).waitFor({ state: "detached" });
   const snoozedShelf = manager.locator(".history-shelf", { hasText: "Snoozed" });
   await snoozedShelf.locator("summary").click();

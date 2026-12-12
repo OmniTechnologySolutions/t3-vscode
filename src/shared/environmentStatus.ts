@@ -6,6 +6,7 @@ export type EnvironmentIndicator = "ok" | "warn" | "error";
 export interface EnvironmentRow {
   readonly environmentId: string; readonly label: string; readonly host: string; readonly serverVersion?: string;
   readonly managedOrganization?: string;
+  readonly autoAdded?: boolean;
   readonly status: EnvironmentDisplayStatus; readonly detail?: string; readonly expiresAt: number | null;
   /** The user ignored this exact problem; it no longer colours the section's dot. */
   readonly ignored: boolean;

@@ -55,6 +55,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   const output = vscode.window.createOutputChannel("T3 VSCode", { log: true });
   context.subscriptions.push(output);
+  client.onRemoteError = ({ label, httpBaseUrl, reason }) => { output.warn(`[remote] ${label} (${httpBaseUrl}): ${reason}`); };
   const environmentControls = registerEnvironmentCommands({ catalog, client, localEnvironmentId: () => hostState?.snapshot().environment?.environmentId });
   // Machines the local server's peer links reach are added on their own; the setting turns that off.
   let autoAddLinkedMachines = config.get<boolean>("linkedMachines.autoAdd", true);

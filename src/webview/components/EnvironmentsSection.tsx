@@ -44,8 +44,8 @@ export function EnvironmentsSection({ state, active }: { readonly state: HostSta
   };
   /** Only an unhealthy state is written out; a healthy machine is just its green light. */
   const statusTextOf = (row: EnvironmentRow): ReactNode => ({
-    connected: null, connecting: <span className="env-status">Connecting…</span>, reconnecting: <span className="env-status env-warn">Reconnecting…</span>,
-    expiring: <span className="env-status env-warn">{row.detail ?? "Expiring soon"}</span>, expired: <span className="env-status env-error">Expired</span>, disabled: <span className="env-status">Disabled</span>,
+    connected: null, connecting: <span className="env-status">Connecting…</span>, reconnecting: <span className="env-status env-warn" title={row.detail}>Reconnecting…</span>,
+    expiring: <span className="env-status env-warn">{row.detail ?? "Expiring soon"}</span>, expired: <span className="env-status env-error" title={row.detail}>Expired</span>, disabled: <span className="env-status">Disabled</span>,
   })[row.status];
   const local = environments.local;
   return <div className="environments environments-panel">
@@ -72,7 +72,7 @@ export function EnvironmentsSection({ state, active }: { readonly state: HostSta
         <span className="env-icon" role="img" aria-label={`${machine.local ? "This computer" : "Machine"}: ${iconLabel}`} title={iconLabel}>{machine.local ? <LaptopMinimalIcon size={14} aria-hidden="true" /> : <ServerIcon size={14} aria-hidden="true" />}{projectHint
           ? <svg className="env-project-missing" viewBox="0 0 20 20" aria-hidden="true"><title>{projectHint}</title><path d="M10 1.5 19 18H1Z" fill="currentColor" stroke="var(--sidebar, var(--vscode-sideBar-background))" strokeWidth="1.5" strokeLinejoin="round" /><path d="M10 7v5" stroke="#fff" strokeWidth="2" strokeLinecap="round" /><circle cx="10" cy="15" r="1" fill="#fff" /></svg>
           : <Dot tone={tone} />}</span>
-        <div className="env-name" title={[machine.label, host, machine.conversation?.detail].filter(Boolean).join(" · ")}><span>{machine.label}</span>{machine.local && <span className="env-chip">This computer</span>}</div>
+        <div className="env-name" title={[machine.label, host, machine.conversation?.detail].filter(Boolean).join(" · ")}><span>{machine.label}</span>{machine.local && <span className="env-chip">This computer</span>}{machine.conversation?.autoAdded && <span className="env-chip env-chip-auto" title="Added automatically">Auto</span>}</div>
         <div className="env-actions"><MachineProject state={state} machine={machine} />{!machine.local ? <MachineActionsButton machine={machine} peers={state.peerLinks} rowActions={machine.conversation ? actionItems(machine.conversation) : []} removeConversations={() => act("remove", machine.environmentId)} /> : null}</div>
         <MachineCapabilities machine={machine} peers={state.peerLinks} pair={() => setAdding(machine)} lead={<>{status}{managed ? <span className="env-managed">Managed by {managed}</span> : null}<MachineCloneStatus state={state} machine={machine} /></>} />
       </div>; })}

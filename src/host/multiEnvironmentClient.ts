@@ -20,6 +20,7 @@ export type { RemoteConnectionState };
 export interface RemoteEnvironmentStatus {
   readonly environmentId: string; readonly label: string; readonly httpBaseUrl: string;
   readonly enabled: boolean; readonly state: RemoteConnectionState; readonly error?: string; readonly serverVersion?: string;
+  readonly autoAdded?: boolean;
   readonly expiresAt: number | null; readonly ignoredStatus?: IgnorableEnvironmentStatus;
 }
 export interface ThreadEnvironment { readonly environmentId: string; readonly label: string }
@@ -101,6 +102,8 @@ export class MultiEnvironmentClient {
   readonly primary: T3Client;
   /** Fired when remote connection states change, for status UI. */
   onRemoteStatus: (() => void) | null = null;
+  /** Fired when a remote connection fails or drops, for diagnostic logging. */
+  onRemoteError: ((info: { readonly environmentId: string; readonly label: string; readonly httpBaseUrl: string; readonly reason: string }) => void) | null = null;
   /** Fired when a remote rejects an unexpired credential: that machine revoked this client, so its entry should go. */
   onRemoteRevoked: ((record: RemoteEnvironmentRecord) => void) | null = null;
   /**
@@ -127,6 +130,7 @@ export class MultiEnvironmentClient {
     return [...this.remotes.values()].map(({ record, state, error }) => ({ environmentId: record.environmentId, label: record.label, httpBaseUrl: record.httpBaseUrl,
       // A key-bound session renews itself, so its short token life is no pairing deadline.
       enabled: record.enabled, state, expiresAt: record.auth === "dpop" ? null : record.expiresAt, ...(error ? { error } : {}), ...(record.serverVersion ? { serverVersion: record.serverVersion } : {}),
+      ...(record.autoAddedVia ? { autoAdded: true } : {}),
       ...(record.ignoredStatus ? { ignoredStatus: record.ignoredStatus } : {}) }));
   }
   /** Reconciles live connections with the catalog: removed or disabled entries disconnect, new or re-paired ones connect. */
@@ -313,6 +317,7 @@ export class MultiEnvironmentClient {
       remote.retry = setTimeout(() => { remote.retry = null; if (remote.generation === generation && !this.disposed) this.startRemote(remote); }, delay);
       remote.retry.unref?.();
     }
+    try { this.onRemoteError?.({ environmentId: remote.record.environmentId, label: remote.record.label, httpBaseUrl: remote.record.httpBaseUrl, reason }); } catch { /* logging must not break reconnects */ }
     try { this.emitMerged(); this.onRemoteStatus?.(); } catch { /* a failing listener is not a connection failure; callers run this unawaited */ }
   }
   private async stopRemote(remote: Remote): Promise<void> {
