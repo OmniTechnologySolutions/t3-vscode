@@ -4,7 +4,7 @@ import { peerAccessLabels, type PeerLinksState } from "../../shared/peerLinks";
 import type { MachineRow } from "../machines";
 import { useActions } from "../actions";
 
-export function MachineCapabilities({ machine, peers, pair, lead }: { readonly machine: MachineRow; readonly peers?: PeerLinksState | undefined; readonly pair: () => void; readonly lead?: import("react").ReactNode }) {
+export function MachineCapabilities({ machine, peers, pair, pairing, lead }: { readonly machine: MachineRow; readonly peers?: PeerLinksState | undefined; readonly pair: () => void; readonly pairing?: boolean; readonly lead?: import("react").ReactNode }) {
   const run = useActions();
   const [editing, setEditing] = useState(false), [manual, setManual] = useState(false), [code, setCode] = useState("");
   const [address, setAddress] = useState(machine.address ?? ""), [access, setAccess] = useState<AuthMcpClientAccess>("approval-required");
@@ -23,7 +23,9 @@ export function MachineCapabilities({ machine, peers, pair, lead }: { readonly m
     {lead}
     {/* A capability the machine lacks is a dashed + tag; clicking it enables that capability. */}
     {machine.conversations ? <span className="env-chip">Conversations</span>
-      : <button type="button" className="env-chip env-chip-missing" title={`Pair ${machine.label} to see its conversations in VS Code`} aria-label={`Enable conversations from ${machine.label}`} onClick={pair}>+ Conversations</button>}
+      : <button type="button" className="env-chip env-chip-missing" disabled={pairing}
+          title={machine.agents && !peers?.denial ? `Pair ${machine.label} through its link to see its conversations in VS Code` : `Pair ${machine.label} to see its conversations in VS Code`}
+          aria-label={`Enable conversations from ${machine.label}`} onClick={pair}>{pairing ? "Pairing…" : "+ Conversations"}</button>}
     {!machine.local && (machine.agents && machine.agents.status !== "expired"
       ? <span className="env-chip" title={peerHealthLabel(machine.agents.status)}>{agentChipLabel(machine.agents)}</span>
       : <button type="button" className="env-chip env-chip-missing" disabled={!peers || !!peers.denial || !peers.loaded}

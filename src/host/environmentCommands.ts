@@ -9,6 +9,8 @@ import { EnvironmentCatalog, EnvironmentPairingError, pairRemoteEnvironment } fr
 import type { MultiEnvironmentClient } from "./multiEnvironmentClient.js";
 import { environmentDisplayStatus } from "../shared/environmentStatus.js";
 import { ignoreChange } from "../shared/environmentActions.js";
+import { pairThroughLink } from "./linkedMachines.js";
+import type { EnvironmentId } from "@t3tools/contracts";
 
 const stateLabel = { connecting: "Connecting…", connected: "Connected", error: "Reconnecting…", expired: "Expired", disabled: "Disabled" } as const;
 
@@ -60,6 +62,26 @@ export function registerEnvironmentCommands(input: {
       } else await client.linkPeer({ url: address.href, pairingCode: request.code, access });
     } catch { throw new Error("Could not finish adding capabilities. Conversations already added are kept. Check the address and use a fresh code."); }
   };
+  /**
+   * "+ Conversations" on a machine this computer's T3 server is linked to: pair through the link, with no code.
+   * The user asked for it, so a machine they removed earlier (or one that revoked this computer) comes back.
+   */
+  const pairLinkedMachine = async (environmentId: string): Promise<void> => {
+    const local = input.localEnvironmentId();
+    if (!local) throw new Error("Connect to T3 Code on this computer first.");
+    const denial = peerLinksDenial(client.config);
+    if (denial) throw new Error(denial);
+    const release = await catalog.claimAutoAdd(environmentId);
+    if (!release) throw new Error("That machine is already being added. Try again in a moment.");
+    try {
+      const record = await pairThroughLink({ client, environmentId: environmentId as EnvironmentId, localEnvironmentId: local });
+      if (!record) throw new Error("Could not pair through the link. Use Add machine with a fresh code from that machine.");
+      await catalog.upsert(record);
+      void vscode.window.showInformationMessage(`Omni for T3 Code: paired with ${record.label}. Its conversations appear in Sessions.`);
+    } finally {
+      await release();
+    }
+  };
   const removeEnvironment = async (environmentId: string) => {
     const record = (await catalog.list()).find((entry) => entry.environmentId === environmentId);
     if (!record) return;
@@ -99,6 +121,7 @@ export function registerEnvironmentCommands(input: {
   const environmentAction = async (action: string, environmentId?: string): Promise<void> => {
     if (action === "add" || action === "pairAgain") { await addEnvironment(); return; }
     if (!environmentId) throw new Error("Choose a machine first.");
+    if (action === "pairLinked") { await pairLinkedMachine(environmentId); return; }
     if (action === "enable" || action === "disable") await catalog.setEnabled(environmentId, action === "enable");
     else if (action === "reconnect") client.reconnectRemote(environmentId);
     else if (action === "remove") await removeEnvironment(environmentId);
