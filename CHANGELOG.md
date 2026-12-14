@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.20 — Prerelease
+
+- Fixed paired machines never being added, and linked environments refusing to work, with T3 Code 0.1.16. That release removed the Labs setting "Linked environments" (links are now on unless an organization's policy turns them off); the extension still required the setting and treated its absence as off.
+
 ## 0.3.19 — Prerelease
 
 - Fixed a new No project chat failing to send with "Not a Git project" when started from an earlier No project chat. T3 gives each such chat its own folder without Git; that folder is now used as it is, and choosing a new worktree there explains that worktrees need Git.
