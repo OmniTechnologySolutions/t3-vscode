@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLinkedMachines, linkedMachinesSignature, type LinkedMachinesInput } from "./linkedMachines.js";
+import { createLinkedMachines, linkedMachinesSignature, pairThroughLink, type LinkedMachinesInput } from "./linkedMachines.js";
 import { EnvironmentCatalog, type RemoteEnvironmentRecord, type SecretBackend } from "./environmentCatalog.js";
 
 function fakeSecrets() {
@@ -271,4 +271,41 @@ test("the connection signature changes with connection, environment, and the lin
   assert.notEqual(linkedMachinesSignature(make(true, "y", true)), base);
   assert.notEqual(linkedMachinesSignature(make(true, "x", false)), base);
   assert.equal(linkedMachinesSignature({ connected: false, config: null } as unknown as Parameters<typeof linkedMachinesSignature>[0]), "false||false");
+});
+
+test("pairing through a link tries each address and pins the machine and the local environment", async () => {
+  const { client } = fakeClient({ pairing: (id) => ({ type: "credential", environmentId: id, label: `Env ${id}`, urls: ["https://down.example", "https://up.example"], credential: "one-time", expiresAt: new Date(4_000_000_000_000) }) });
+  const { pair, calls } = fakePair({ failUrls: ["https://down.example"] });
+  const paired = await pairThroughLink({ client: client as unknown as LinkedMachinesInput["client"], environmentId: "a" as never, localEnvironmentId: LOCAL, pair });
+  assert.equal(paired?.environmentId, "a");
+  assert.equal(paired?.accessToken, "one-time");
+  assert.deepEqual(calls.map((call) => [new URL(call.link).origin, call.expectedEnvironmentId, call.localEnvironmentId, call.refuseRedirects]), [
+    ["https://down.example", "a", LOCAL, true], ["https://up.example", "a", LOCAL, true],
+  ]);
+});
+
+test("pairing through a link is null when the link mints no credential or no address pairs", async () => {
+  const refused = fakeClient({ pairing: () => ({ type: "unsupported" }) });
+  assert.equal(await pairThroughLink({ client: refused.client as unknown as LinkedMachinesInput["client"], environmentId: "a" as never, localEnvironmentId: LOCAL, pair: fakePair().pair }), null);
+  const unreachable = fakeClient();
+  assert.equal(await pairThroughLink({ client: unreachable.client as unknown as LinkedMachinesInput["client"], environmentId: "a" as never, localEnvironmentId: LOCAL, pair: fakePair({ failUrls: ["https://a."] }).pair }), null);
+});
+
+test("a removed machine paired again through its link by the user stays, and auto-add leaves it alone", async () => {
+  const { catalog, state, machines, signOuts } = setup({ links: ["a"] });
+  await catalog.upsert(record("a"));
+  await catalog.remove("a");
+  await machines.refresh();
+  assert.deepEqual(state.pairCalls, [], "auto-add skips a removed machine");
+  // What "+ Conversations" does: pair through the link and keep the result as the user's own pairing.
+  const paired = await pairThroughLink({ client: { pairLinkedClient: async (id: string) => ({ type: "credential", environmentId: id, label: "Env a", urls: ["https://a.example.ts.net"], credential: "cred-a", expiresAt: new Date(4_000_000_000_000) }) } as unknown as LinkedMachinesInput["client"], environmentId: "a" as never, localEnvironmentId: LOCAL, pair: fakePair().pair });
+  assert.ok(paired);
+  await catalog.upsert(paired);
+  assert.equal(await catalog.wasRemoved("a"), false);
+  await machines.refresh();
+  const [entry] = await catalog.list();
+  assert.equal(entry?.environmentId, "a");
+  assert.equal(entry?.autoAddedVia, undefined, "kept as a manual pairing");
+  assert.deepEqual(signOuts, []);
+  machines.dispose();
 });

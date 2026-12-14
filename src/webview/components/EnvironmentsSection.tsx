@@ -28,10 +28,18 @@ function machineStatus(machine: MachineRow): { tone: "ok" | "warn" | "error" | "
 export function EnvironmentsSection({ state, active }: { readonly state: HostStateSnapshot; readonly active: boolean }) {
   const run = useActions();
   const [adding, setAdding] = useState<MachineRow | true | null>(null);
+  const [pairing, setPairing] = useState<string | null>(null);
   useEffect(() => { if (active && state.peerLinks && !state.peerLinks.denial) void run("refreshPeerLinks"); }, [active, state.peerLinks?.environmentId, state.peerLinks?.denial, run]);
   const environments = state.environments;
   if (!environments) return null;
   const act = (action: EnvironmentActionName, environmentId?: string) => { void run("environmentAction", { action, environmentId }); };
+  // A linked machine pairs through its link in one click; without a link, or if that fails, ask for a code.
+  const pairConversations = async (machine: MachineRow) => {
+    if (!machine.agents || state.peerLinks?.denial || pairing) { setAdding(machine); return; }
+    setPairing(machine.environmentId);
+    try { if (!await run("environmentAction", { action: "pairLinked", environmentId: machine.environmentId })) setAdding(machine); }
+    finally { setPairing(null); }
+  };
   const machines = mergeMachines(environments, state.peerLinks);
   const actionItems = (row: EnvironmentRow) => {
     const { text, icons } = environmentRowActions(row);
@@ -74,7 +82,7 @@ export function EnvironmentsSection({ state, active }: { readonly state: HostSta
           : <Dot tone={tone} />}</span>
         <div className="env-name" title={[machine.label, host, machine.conversation?.detail].filter(Boolean).join(" · ")}><span>{machine.label}</span>{machine.local && <span className="env-chip">This computer</span>}{machine.conversation?.autoAdded && <span className="env-chip env-chip-auto" title="Added automatically">Auto</span>}</div>
         <div className="env-actions"><MachineProject state={state} machine={machine} />{!machine.local ? <MachineActionsButton machine={machine} peers={state.peerLinks} rowActions={machine.conversation ? actionItems(machine.conversation) : []} removeConversations={() => act("remove", machine.environmentId)} /> : null}</div>
-        <MachineCapabilities machine={machine} peers={state.peerLinks} pair={() => setAdding(machine)} lead={<>{status}{managed ? <span className="env-managed">Managed by {managed}</span> : null}<MachineCloneStatus state={state} machine={machine} /></>} />
+        <MachineCapabilities machine={machine} peers={state.peerLinks} pairing={pairing === machine.environmentId} pair={() => { void pairConversations(machine); }} lead={<>{status}{managed ? <span className="env-managed">Managed by {managed}</span> : null}<MachineCloneStatus state={state} machine={machine} /></>} />
       </div>; })}
     </div>
   </div>;

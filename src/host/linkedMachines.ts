@@ -18,6 +18,34 @@ export interface LinkedMachinesInput {
   readonly signOut?: (record: RemoteEnvironmentRecord) => Promise<boolean>;
 }
 
+/**
+ * Pairs VS Code with a machine this environment is linked to, using a one-time credential the link mints,
+ * trying each address the result lists. Null when the link mints no credential or no address pairs.
+ * `stillWanted` lets a caller stop between addresses when the connection it started from has changed.
+ */
+export async function pairThroughLink(input: {
+  readonly client: Pick<MultiEnvironmentClient, "pairLinkedClient">;
+  readonly environmentId: EnvironmentId;
+  readonly localEnvironmentId: string;
+  readonly pair?: typeof pairRemoteEnvironment;
+  readonly stillWanted?: () => boolean;
+}): Promise<RemoteEnvironmentRecord | null> {
+  const pair = input.pair ?? pairRemoteEnvironment;
+  const result = await input.client.pairLinkedClient(input.environmentId).catch(() => null);
+  if (result?.type !== "credential") return null;
+  for (const url of result.urls) {
+    if (input.stillWanted && !input.stillWanted()) return null;
+    try {
+      const target = new URL("pair", `${url.replace(/\/$/, "")}/`);
+      target.hash = `token=${encodeURIComponent(result.credential)}`;
+      return await pair(target.href, { localEnvironmentId: input.localEnvironmentId, expectedEnvironmentId: input.environmentId, refuseRedirects: true, deps: { bootstrapDpop: bootstrapDpopSession } });
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 /** The connection facts the reconciler depends on. A change in them is when it should look again. */
 export function linkedMachinesSignature(client: Pick<MultiEnvironmentClient, "connected" | "config">): string {
   const config = client.config;
@@ -47,30 +75,18 @@ export function createLinkedMachines(input: LinkedMachinesInput) {
     const release = await input.catalog.claimAutoAdd(link.environmentId);
     if (!release) return;
     try {
-      const result = await input.client.pairLinkedClient(link.environmentId).catch(() => null);
-      if (result?.type !== "credential") {
-        retryAt.set(link.environmentId, now() + RETRY_AFTER_MS);
+      const record = await pairThroughLink({ client: input.client, pair, environmentId: link.environmentId, localEnvironmentId: via, stillWanted: () => isVia(via) });
+      if (!record) {
+        if (isVia(via)) retryAt.set(link.environmentId, now() + RETRY_AFTER_MS);
         return;
       }
-      for (const url of result.urls) {
-        if (viaEnvironment() !== via) return;
-        let record: RemoteEnvironmentRecord;
-        try {
-          const target = new URL("pair", `${url.replace(/\/$/, "")}/`);
-          target.hash = `token=${encodeURIComponent(result.credential)}`;
-          record = await pair(target.href, { localEnvironmentId: via, expectedEnvironmentId: link.environmentId, refuseRedirects: true, deps: { bootstrapDpop: bootstrapDpopSession } });
-        } catch {
-          continue;
-        }
-        // Not kept (another window added it, or the user removed it): end the session just made, so it is not left live.
-        if (!await input.catalog.upsertAutoAdded(record, via)) await signOut(record);
-        return;
-      }
-      retryAt.set(link.environmentId, now() + RETRY_AFTER_MS);
+      // Not kept (another window added it, or the user removed it): end the session just made, so it is not left live.
+      if (!await input.catalog.upsertAutoAdded(record, via)) await signOut(record);
     } finally {
       await release();
     }
   };
+  const isVia = (via: EnvironmentId) => viaEnvironment() === via;
 
   const sync = async (): Promise<void> => {
     const via = viaEnvironment();
