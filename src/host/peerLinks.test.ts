@@ -42,17 +42,27 @@ test("Peer transport lists, links and unlinks with dedicated RPC payloads", asyn
   assert.equal(calls.length, 3);
 });
 
-test("Peer setting, capability and managed-policy guards reject before transport", async () => {
+test("Peer capability and managed-policy guards reject before transport", async () => {
   const { client, calls, configure } = adapter();
-  for (const denied of [config({ settings: { linkedEnvironmentsEnabled: false } }), config({ environment: { capabilities: {} } }), config({ managedPolicy: { organization: "Acme", lockedSettings: [], limits: { clients: ["local"] } } })]) {
+  for (const denied of [config({ environment: { capabilities: {} } }), config({ managedPolicy: { organization: "Acme", lockedSettings: [], limits: { clients: ["local"] } } })]) {
     configure(denied);
     assert.ok(peerLinksDenial(denied));
     await assert.rejects(client.listPeerLinks()); await assert.rejects(client.linkPeer(input)); await assert.rejects(client.unlinkPeer({ environmentId: "build" }));
     await assert.rejects(client.answerLinkRequest({ threadId: "first", turnItemId: "link", answer: { type: "decline" } }));
   }
   assert.equal(calls.length, 0);
-  assert.match(peerLinksDenial(config({ settings: { linkedEnvironmentsEnabled: false } }))!, /tasks already running finish/);
+  assert.match(peerLinksDenial(config({ environment: { capabilities: {} } }))!, /does not offer linked environments/);
   assert.match(peerLinksDenial(config({ managedPolicy: { organization: "Acme", lockedSettings: [], limits: { clients: ["local"] } } }))!, /Acme/);
+});
+
+test("Links work on a server that no longer sends the retired Labs setting", async () => {
+  // T3 Code 0.1.16 dropped settings.linkedEnvironmentsEnabled; the decoded config then reads false.
+  const retired = config({ settings: { linkedEnvironmentsEnabled: false } });
+  assert.equal(peerLinksDenial(retired), undefined);
+  const { client, calls, configure } = adapter();
+  configure(retired);
+  assert.deepEqual(await client.listPeerLinkNames(), { links: [{ environmentId: link.environmentId, label: link.label, access: link.access }] });
+  assert.deepEqual(calls, [{ method: WS_METHODS.peerLinksNames, input: {} }]);
 });
 
 test("Pairing failures redact schema errors, typed failures, defects and synchronous throws", async () => {
@@ -80,11 +90,11 @@ test("Peer management bridge refreshes list, marks paired links, gates and never
   assert.equal(JSON.stringify(view.messages).includes(input.pairingCode), false);
   client.linkPeer = async () => { throw new Error(input.pairingCode); };
   await assert.rejects(view.request("linkPeer", input), error => error instanceof Error && !error.message.includes(input.pairingCode));
-  client.config = { ...client.config, ...config({ settings: { linkedEnvironmentsEnabled: false } }) };
+  client.config = { ...client.config, ...config({ environment: { environmentId: "audit", label: "Local", capabilities: {} } }) };
   assert.deepEqual(host.snapshot().peerLinks?.links, []);
   assert.deepEqual(host.snapshot().linkRequestPeers?.machines, []);
-  await assert.rejects(view.request("linkPeer", input), /Enable Linked environments/);
-  await assert.rejects(view.request("unlinkPeer", { environmentId: "build" }), /Enable Linked environments/);
+  await assert.rejects(view.request("linkPeer", input), /does not offer linked environments/);
+  await assert.rejects(view.request("unlinkPeer", { environmentId: "build" }), /does not offer linked environments/);
   await view.request("refreshPeerLinks");
   assert.equal(calls.length, 5);
 });
