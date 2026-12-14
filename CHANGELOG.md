@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.21 — Prerelease
+
+- **+ Conversations** on a machine your T3 Code is linked to now pairs in one click, with no code, even for a machine removed earlier. Without a link, or if that fails, it asks for the address and a fresh code as before.
+
 ## 0.3.20 — Prerelease
 
 - Fixed paired machines never being added, and linked environments refusing to work, with T3 Code 0.1.16. That release removed the Labs setting "Linked environments" (links are now on unless an organization's policy turns them off); the extension still required the setting and treated its absence as off.

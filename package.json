@@ -2,7 +2,7 @@
   "name": "omni-t3",
   "displayName": "Omni for T3 Code",
   "description": "Alpha client for Omni T3 Code servers: workspace sessions, editor chat, rich messages and account usage.",
-  "version": "0.3.20",
+  "version": "0.3.21",
   "publisher": "omnitechsolutions",
   "repository": {
     "type": "git",
